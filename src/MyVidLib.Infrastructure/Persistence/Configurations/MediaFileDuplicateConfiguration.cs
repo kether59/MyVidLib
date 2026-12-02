@@ -29,12 +29,20 @@ public class MediaFileDuplicateConfiguration : IEntityTypeConfiguration<MediaFil
             .HasForeignKey(e => e.DuplicateMediaFileId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(e => new { e.MediaWorkId, e.MatchStatus })
-            .HasDatabaseName("IX_MediaFileDuplicates_Work_Status")
-            .IsUnique();
+        // Non-unique index per DATA_MODEL.md: MediaFileDuplicate(MediaWorkId, MatchStatus, IsArchived)
+        builder.HasIndex(e => new { e.MediaWorkId, e.MatchStatus, e.IsArchived })
+            .HasDatabaseName("IX_MediaFileDuplicates_Work_Status_Archived");
 
+        // Unique index: MediaFileDuplicate(PrimaryMediaFileId, DuplicateMediaFileId)
         builder.HasIndex(e => new { e.PrimaryMediaFileId, e.DuplicateMediaFileId })
             .HasDatabaseName("UQ_MediaFileDuplicates_Primary_Duplicate")
             .IsUnique();
+
+        // Partial unique index: MediaFileDuplicate(DuplicateMediaFileId) for confirmed active copies
+        // MatchStatus = 1 (Confirmed), IsArchived = 0
+        builder.HasIndex(e => e.DuplicateMediaFileId)
+            .HasDatabaseName("UQ_MediaFileDuplicates_DuplicateFile_ConfirmedActive")
+            .IsUnique()
+            .HasFilter("\"MatchStatus\" = 1 AND \"IsArchived\" = 0");
     }
 }

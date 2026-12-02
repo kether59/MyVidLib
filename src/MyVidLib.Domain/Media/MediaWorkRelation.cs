@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace MyVidLib.Domain.Media;
 
 /// <summary>
@@ -15,6 +17,9 @@ public class MediaWorkRelation
 
     public DateTime CreatedAt { get; set; }
 
+    [NotMapped]
     public virtual MediaWork? SourceWork { get; set; }
+
+    [NotMapped]
     public virtual MediaWork? TargetWork { get; set; }
 }

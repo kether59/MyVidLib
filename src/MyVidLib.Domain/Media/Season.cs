@@ -24,5 +24,5 @@ public class Season
     public bool IsArchived { get; set; }
 
     public virtual MediaWork? Series { get; set; }
-    public virtual ICollection<MediaWork> Episodes { get; set; } = new List<MediaWork>();
+    public virtual ICollection<Episode> Episodes { get; set; } = new List<Episode>();
 }

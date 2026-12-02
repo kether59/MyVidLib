@@ -5,6 +5,7 @@ namespace MyVidLib.Domain.Media;
 /// </summary>
 public class MediaFingerprint
 {
+    public Guid Id { get; set; }
     public Guid MediaFileId { get; set; }
 
     public FingerprintAlgorithm Algorithm { get; set; }

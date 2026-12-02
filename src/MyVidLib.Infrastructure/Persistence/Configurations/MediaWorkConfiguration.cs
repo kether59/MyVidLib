@@ -6,6 +6,8 @@ namespace MyVidLib.Infrastructure.Persistence.Configurations;
 
 /// <summary>
 /// Configuration de l'entité MediaWork en héritage TPH.
+/// (Le discriminateur WorkType est configuré directement dans OnModelCreating après ApplyConfigurationsFromAssembly
+/// afin d'être appliqué en dernier et ne pas être réinitialisé par d'autres configurations.)
 /// </summary>
 public class MediaWorkConfiguration : IEntityTypeConfiguration<MediaWork>
 {
@@ -16,9 +18,6 @@ public class MediaWorkConfiguration : IEntityTypeConfiguration<MediaWork>
 
         // Primary key
         builder.HasKey(e => e.Id);
-
-        // Discriminator
-        builder.HasDiscriminator<WorkType>("WorkType");
 
         // Index on WorkType for common queries
         builder.HasIndex(e => e.WorkType)

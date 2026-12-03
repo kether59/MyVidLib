@@ -4,4 +4,10 @@ Format proposé : une ligne par modification validée, avec date, milestone/miss
 
 ## Historique
 
-Aucune modification validée lors de la phase documentaire initiale.
+### 2026-12-03 - M1.2 - Gestion des dossiers sources
+
+- Ajout du nom d'affichage obligatoire des `MediaRoot`.
+- Ajout des opérations d'ajout, modification, activation, désactivation, retrait et vérification de disponibilité.
+- Ajout de la persistance EF Core/SQLite et correction de l'index sur `AvailabilityStatus`.
+- Le retrait dissocie les `MediaFile` de leur racine avec une clé étrangère nullable `SET NULL`; aucune donnée média ou fichier physique n'est supprimé.
+- Ajout de l'interface WPF de gestion des sources et de tests Application/Infrastructure ciblés.

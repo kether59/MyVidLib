@@ -15,7 +15,12 @@ public class MediaRootConfiguration : IEntityTypeConfiguration<MediaRoot>
 
         builder.HasKey(e => e.Id);
 
-        builder.HasIndex(e => e.AvailabilityStatus).IsUnique();
+        builder.Property(e => e.Name)
+            .IsRequired()
+            .HasMaxLength(200);
+
+        builder.HasIndex(e => e.AvailabilityStatus)
+            .HasDatabaseName("IX_MediaRoots_AvailabilityStatus");
 
         builder.HasIndex(e => e.AbsolutePath)
             .HasDatabaseName("UQ_MediaRoots_AbsolutePath")

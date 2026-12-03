@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using MyVidLib.Application.Library;
 using MyVidLib.Infrastructure.Persistence;
+using MyVidLib.Infrastructure.Scanning;
 
 namespace MyVidLib.Infrastructure.DependencyInjection;
 
@@ -16,6 +18,10 @@ public static class ServiceCollectionExtensions
             options.UseSqlite(connectionString);
             options.EnableSensitiveDataLogging(false);
         });
+
+        services.AddScoped<IMediaRootRepository, EfMediaRootRepository>();
+        services.AddScoped<IMediaRootPathService, MediaRootPathService>();
+        services.AddScoped<MediaRootService>();
 
         return services;
     }

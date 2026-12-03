@@ -4,8 +4,10 @@ using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 using MyVidLib.Infrastructure.DependencyInjection;
 using MyVidLib.Infrastructure.Logging;
+using MyVidLib.Infrastructure.Persistence;
 using MyVidLib.Wpf.ViewModels;
 using Serilog;
 
@@ -18,6 +20,7 @@ namespace MyVidLib.Wpf;
 public partial class App : System.Windows.Application
 {
     private IHost? _host;
+    private IServiceScope? _appScope;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -51,17 +54,21 @@ public partial class App : System.Windows.Application
                     var dbPath = Path.Combine(appData, "MyVidLib", "myvidlib.db");
                     var connectionString = $"Data Source={dbPath}";
                     services.AddInfrastructure(connectionString);
-                    services.AddSingleton<MainViewModel>();
-                    services.AddSingleton<MainWindow>();
+                    services.AddScoped<MainViewModel>();
+                    services.AddScoped<MainWindow>();
                 })
                 .Build();
 
             await _host.StartAsync().ConfigureAwait(true);
 
-            var logger = _host.Services.GetRequiredService<ILogger<App>>();
-            logger.LogInformation("MyVidLib starting (M0 – technical initialization).");
+            _appScope = _host.Services.CreateScope();
+            var dbContext = _appScope.ServiceProvider.GetRequiredService<MyVidLibDbContext>();
+            await dbContext.Database.MigrateAsync().ConfigureAwait(true);
 
-            var mainWindow = _host.Services.GetRequiredService<MainWindow>();
+            var logger = _host.Services.GetRequiredService<ILogger<App>>();
+            logger.LogInformation("MyVidLib starting (M1.2 – media source management).");
+
+            var mainWindow = _appScope.ServiceProvider.GetRequiredService<MainWindow>();
             mainWindow.Show();
         }
         catch (Exception ex)
@@ -109,6 +116,19 @@ public partial class App : System.Windows.Application
         }
         finally
         {
+            if (_appScope is not null)
+            {
+                try
+                {
+                    _appScope.Dispose();
+                    _appScope = null;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Error while disposing the application scope.");
+                }
+            }
+
             // Release host resources even if the graceful stop failed or timed out.
             if (_host is not null)
             {

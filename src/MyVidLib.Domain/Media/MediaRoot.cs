@@ -7,6 +7,9 @@ public class MediaRoot
 {
     public Guid Id { get; set; }
 
+    /// <summary>Nom d'affichage obligatoire choisi par l'utilisateur.</summary>
+    public string Name { get; set; } = string.Empty;
+
     /// <summary>Chemin physique absolu configuré.</summary>
     public string AbsolutePath { get; set; } = string.Empty;
 

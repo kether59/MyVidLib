@@ -6,8 +6,8 @@
         xmlns:vm="clr-namespace:MyVidLib.Wpf.ViewModels"
         mc:Ignorable="d"
         Title="MyVidLib"
-        Height="420"
-        Width="720"
+        Height="520"
+        Width="900"
         WindowStartupLocation="CenterScreen"
         Background="#1E1E1E">
     <Window.Resources>
@@ -25,7 +25,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="32">
+    <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -44,20 +44,112 @@
                    Text="{Binding VersionInfo}"
                    FontSize="14"
                    Foreground="#9CDCFE"
-                   Margin="0,0,0,24"/>
+                   Margin="0,0,0,16"/>
 
-        <StackPanel Grid.Row="2" VerticalAlignment="Center">
-            <TextBlock Text="{Binding StatusMessage}"
-                       FontSize="16"
-                       TextWrapping="Wrap"/>
-            <Button Content="Refresh status"
-                    Command="{Binding RefreshStatusCommand}"
-                    HorizontalAlignment="Left"
-                    Width="140"/>
-        </StackPanel>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0" Margin="0,0,16,0">
+                <Button DockPanel.Dock="Top"
+                        Content="Refresh"
+                        Command="{Binding RefreshSourcesCommand}"
+                        HorizontalAlignment="Left"
+                        Width="100"/>
+                <ListBox ItemsSource="{Binding MediaRoots}"
+                         SelectedItem="{Binding SelectedMediaRoot}"
+                         Margin="0,8,0,0"
+                         Background="#252526"
+                         BorderBrush="#3F3F46"
+                         Foreground="#E0E0E0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="4">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding AbsolutePath}"
+                                           Foreground="#9CDCFE"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding AvailabilityStatus}"
+                                           Foreground="#808080"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="Source name" Margin="0,0,0,4"/>
+                <TextBox Grid.Row="1"
+                         Text="{Binding NameText, UpdateSourceTrigger=PropertyChanged}"
+                         Margin="0,0,0,12"
+                         Padding="8"/>
+
+                <TextBlock Grid.Row="2" Text="Absolute path" Margin="0,0,0,4"/>
+                <Grid Grid.Row="3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0"
+                             Text="{Binding PathText, UpdateSourceTrigger=PropertyChanged}"
+                             Padding="8"/>
+                    <Button Grid.Column="1"
+                            Content="Browse"
+                            Command="{Binding BrowseForFolderCommand}"
+                            Margin="8,0,0,0"/>
+                </Grid>
+
+                <StackPanel Grid.Row="4" Margin="0,12,0,0">
+                    <TextBlock Text="Path case mode" Margin="0,0,0,4"/>
+                    <ComboBox ItemsSource="{Binding PathCaseModes}"
+                              SelectedItem="{Binding SelectedPathCaseMode}"
+                              Padding="8"/>
+
+                    <TextBlock Text="{Binding WarningMessage}"
+                               Foreground="#F0A000"
+                               TextWrapping="Wrap"
+                               Margin="0,12,0,0"/>
+                    <TextBlock Text="{Binding StatusMessage}"
+                               Foreground="#9CDCFE"
+                               TextWrapping="Wrap"
+                               Margin="0,8,0,0"/>
+
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Content="Add"
+                                Command="{Binding AddSourceCommand}"
+                                Margin="0,0,8,0"/>
+                        <Button Content="Update"
+                                Command="{Binding UpdateSourceCommand}"
+                                Margin="0,0,8,0"/>
+                        <Button Content="Enable"
+                                Command="{Binding EnableSourceCommand}"
+                                Margin="0,0,8,0"/>
+                        <Button Content="Disable"
+                                Command="{Binding DisableSourceCommand}"
+                                Margin="0,0,8,0"/>
+                        <Button Content="Check"
+                                Command="{Binding RefreshAvailabilityCommand}"
+                                Margin="0,0,8,0"/>
+                        <Button Content="Remove"
+                                Command="{Binding RemoveSourceCommand}"
+                                IsEnabled="{Binding IsBusy, Converter={StaticResource InvertBooleanConverter}}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Grid>
+        </Grid>
 
         <TextBlock Grid.Row="3"
-                   Text="M0 – Technical initialization only. No library features yet."
+                   Text="Removing a source preserves indexed media and physical files."
                    FontSize="12"
                    Foreground="#808080"
                    HorizontalAlignment="Left"/>

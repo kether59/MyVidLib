@@ -34,5 +34,10 @@ public class MediaFileConfiguration : IEntityTypeConfiguration<MediaFile>
 
         builder.HasIndex(e => new { e.MediaRootId, e.LastVerifiedAt })
             .HasDatabaseName("IX_MediaFiles_LastVerifiedAt");
+
+        builder.HasOne(e => e.MediaRoot)
+            .WithMany(e => e.Files)
+            .HasForeignKey(e => e.MediaRootId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

@@ -8,7 +8,7 @@ public class MediaFile
     public Guid Id { get; set; }
 
     /// <summary>Identifiant de la racine de stockage.</summary>
-    public Guid MediaRootId { get; set; }
+    public Guid? MediaRootId { get; set; }
 
     /// <summary>Identifiant de l'œuvre propriétaire du fichier (si assigné).</summary>
     public Guid? MediaWorkId { get; set; }

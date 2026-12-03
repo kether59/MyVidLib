@@ -304,7 +304,7 @@ Taxonomie contrôlée et extensible (code stable, libellé et éventuellement pa
 
 
 
-Racine de stockage configurée : dossier local, lecteur externe ou partage réseau. Elle possède un état unique \`AvailabilityStatus\` : \`Accessible\`, \`Inaccessible\`, \`Disabled\`, \`Unknown\`. \`Disabled\` représente une désactivation volontaire, pas une panne.
+Racine de stockage configurée : dossier local, lecteur externe ou partage réseau. Elle possède un nom d'affichage obligatoire \`Name\` et un état \`AvailabilityStatus\` : \`Accessible\`, \`Inaccessible\`, \`Disabled\`, \`Unknown\`. \`Disabled\` représente une désactivation volontaire, pas une panne.
 
 
 

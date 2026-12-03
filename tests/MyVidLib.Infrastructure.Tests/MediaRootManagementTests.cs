@@ -1,0 +1,223 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using MyVidLib.Domain.Media;
+using MyVidLib.Infrastructure.Persistence;
+using MyVidLib.Infrastructure.Scanning;
+
+namespace MyVidLib.Infrastructure.Tests;
+
+public class MediaRootManagementTests
+{
+    [Fact]
+    public async Task PathService_NormalizesWindowsAndUncPaths()
+    {
+        var service = new MediaRootPathService();
+
+        var drive = await service.NormalizeAndValidateAsync(
+            @"C:/Library/./Movies",
+            CancellationToken.None);
+        var unc = await service.NormalizeAndValidateAsync(
+            @"\\server\share\movies",
+            CancellationToken.None);
+
+        Assert.Equal(@"C:\Library\Movies", drive);
+        Assert.Equal(@"\\server\share\movies", unc);
+    }
+
+    [Fact]
+    public async Task PathService_RejectsParentSegmentsAndRelativePaths()
+    {
+        var service = new MediaRootPathService();
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => service.NormalizeAndValidateAsync(
+                @"C:\Library\..\Movies",
+                CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => service.NormalizeAndValidateAsync(
+                @"Library\Movies",
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task PathService_ChecksTemporaryDirectoryAvailability()
+    {
+        var temporaryDirectory = Path.Combine(
+            Path.GetTempPath(),
+            $"MyVidLib-M1.2-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(temporaryDirectory);
+        try
+        {
+            var service = new MediaRootPathService();
+            var status = await service.CheckAvailabilityAsync(
+                temporaryDirectory,
+                CancellationToken.None);
+
+            Assert.Equal(MediaRootAvailabilityStatus.Accessible, status);
+        }
+        finally
+        {
+            Directory.Delete(temporaryDirectory);
+        }
+    }
+
+    [Fact]
+    public async Task RemoveRoot_PreservesMediaFilesAndNullsTheirRootReference()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+
+        var now = DateTime.UtcNow;
+        var root = new MediaRoot
+        {
+            Id = Guid.NewGuid(),
+            Name = "Movies",
+            AbsolutePath = @"C:\Media",
+            AvailabilityStatus = MediaRootAvailabilityStatus.Accessible,
+            PathCaseMode = PathCaseMode.Insensitive,
+            CreatedAt = now
+        };
+        var file = new MediaFile
+        {
+            Id = Guid.NewGuid(),
+            MediaRootId = root.Id,
+            RelativePath = @"Movies\example.mkv",
+            NormalizedRelativePath = @"MOVIES\EXAMPLE.MKV",
+            Name = "example.mkv",
+            Extension = ".mkv",
+            SizeBytes = 1234,
+            AvailabilityStatus = MediaFileAvailabilityStatus.Present,
+            LastSeenAt = now,
+            LastVerifiedAt = now
+        };
+        context.AddRange(root, file);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var trackedRoot = await context.MediaRoots.FindAsync(root.Id);
+        Assert.NotNull(trackedRoot);
+        context.MediaRoots.Remove(trackedRoot);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        Assert.Null(await context.MediaRoots.FindAsync(root.Id));
+        var preservedFile = await context.MediaFiles.FindAsync(file.Id);
+        Assert.NotNull(preservedFile);
+        Assert.Null(preservedFile.MediaRootId);
+    }
+
+    [Fact]
+    public async Task Model_UsesNonUniqueAvailabilityIndexAndRequiredName()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = CreateContext(connection);
+
+        var entity = context.Model.FindEntityType(typeof(MediaRoot));
+        Assert.NotNull(entity);
+        Assert.False(entity.FindProperty(nameof(MediaRoot.Name))!.IsNullable);
+        Assert.True(entity.FindProperty(nameof(MediaRoot.Name))!.GetMaxLength() == 200);
+
+        Assert.Contains(entity.GetIndexes(), index =>
+            index.GetDatabaseName() == "IX_MediaRoots_AvailabilityStatus"
+            && !index.IsUnique);
+
+        var mediaFile = context.Model.FindEntityType(typeof(MediaFile))!;
+        Assert.True(mediaFile.FindProperty(nameof(MediaFile.MediaRootId))!.IsNullable);
+        var foreignKey = Assert.Single(mediaFile.GetForeignKeys(), key =>
+            key.PrincipalEntityType.ClrType == typeof(MediaRoot));
+        Assert.Equal(DeleteBehavior.SetNull, foreignKey.DeleteBehavior);
+    }
+
+    [Fact]
+    public async Task PreviousDatabaseUpgrade_BackfillsNameAndPreservesFiles()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = CreateContext(connection);
+
+        var previousMigration = context.Database.GetMigrations()
+            .Single(migration => migration.EndsWith(
+                "_EnforceSeasonSeriesOwnerConsistency",
+                StringComparison.Ordinal));
+        await context.GetService<IMigrator>().MigrateAsync(previousMigration);
+
+        var rootId = Guid.NewGuid();
+        var fileId = Guid.NewGuid();
+        await using (var rootCommand = connection.CreateCommand())
+        {
+            rootCommand.CommandText =
+                """
+                INSERT INTO MediaRoots
+                    (Id, AbsolutePath, AvailabilityStatus, PathCaseMode, CreatedAt, ModifiedAt)
+                VALUES
+                    ($id, $path, 0, 0, $created, NULL);
+                """;
+            rootCommand.Parameters.AddWithValue("$id", rootId.ToString());
+            rootCommand.Parameters.AddWithValue("$path", @"C:\Media");
+            rootCommand.Parameters.AddWithValue("$created", DateTime.UtcNow.ToString("O"));
+            await rootCommand.ExecuteNonQueryAsync();
+        }
+        await using (var fileCommand = connection.CreateCommand())
+        {
+            fileCommand.CommandText =
+                """
+                INSERT INTO MediaFiles
+                    (Id, MediaRootId, MediaWorkId, RelativePath, NormalizedRelativePath,
+                     Name, Extension, SizeBytes, AvailabilityStatus, LastSeenAt,
+                     LastVerifiedAt, DurationMs)
+                VALUES
+                    ($id, $rootId, NULL, 'example.mkv', 'EXAMPLE.MKV',
+                     'example.mkv', '.mkv', 1234, 0, NULL, NULL, NULL);
+                """;
+            fileCommand.Parameters.AddWithValue("$id", fileId.ToString());
+            fileCommand.Parameters.AddWithValue("$rootId", rootId.ToString());
+            await fileCommand.ExecuteNonQueryAsync();
+        }
+
+        await context.Database.MigrateAsync();
+        context.ChangeTracker.Clear();
+
+        await using var countCommand = connection.CreateCommand();
+        countCommand.CommandText =
+            "SELECT (SELECT COUNT(*) FROM MediaRoots), "
+            + "(SELECT COUNT(*) FROM MediaFiles), "
+            + "(SELECT COUNT(*) FROM MediaRoots WHERE Name = 'C:\\Media');";
+        await using var countReader = await countCommand.ExecuteReaderAsync();
+        await countReader.ReadAsync();
+        Assert.True(
+            countReader.GetInt64(0) == 1
+            && countReader.GetInt64(1) == 1
+            && countReader.GetInt64(2) == 1,
+            $"Root/file counts after migration: {countReader.GetInt64(0)}, "
+            + $"{countReader.GetInt64(1)}, named={countReader.GetInt64(2)}");
+
+        await using var upgradedRootCommand = connection.CreateCommand();
+        upgradedRootCommand.CommandText =
+            "SELECT Name, AbsolutePath FROM MediaRoots WHERE Id = $id;";
+        upgradedRootCommand.Parameters.AddWithValue("$id", rootId.ToString());
+        await using var rootReader = await upgradedRootCommand.ExecuteReaderAsync();
+        Assert.True(await rootReader.ReadAsync());
+        Assert.Equal(@"C:\Media", rootReader.GetString(0));
+        Assert.Equal(@"C:\Media", rootReader.GetString(1));
+
+        await using var preservedFileCommand = connection.CreateCommand();
+        preservedFileCommand.CommandText =
+            "SELECT MediaRootId FROM MediaFiles WHERE Id = $id;";
+        preservedFileCommand.Parameters.AddWithValue("$id", fileId.ToString());
+        var preservedRootId = await preservedFileCommand.ExecuteScalarAsync();
+        Assert.Equal(rootId.ToString(), preservedRootId?.ToString());
+    }
+
+    private static MyVidLibDbContext CreateContext(SqliteConnection connection)
+    {
+        var options = new DbContextOptionsBuilder<MyVidLibDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        return new MyVidLibDbContext(options);
+    }
+}

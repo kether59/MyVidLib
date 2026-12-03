@@ -105,14 +105,10 @@ public class PersistenceModelTests
         await connection.OpenAsync();
         await using var context = CreateContext(connection);
 
-        var previousMigration = context.Database.GetMigrations()
-            .Single(migration => migration.EndsWith("_EnforceWorkAssignmentRules", StringComparison.Ordinal));
-        await context.GetService<IMigrator>().MigrateAsync(previousMigration);
-
+        await context.Database.MigrateAsync();
         var data = await SeedWorksAndFiles(context, includeEpisode: false);
         var savedMovieId = data.Movie.Id;
 
-        await context.Database.MigrateAsync();
         await AssertTriggersCreated(connection);
         context.ChangeTracker.Clear();
         Assert.NotNull(await context.Set<Movie>().FindAsync(savedMovieId));
@@ -198,6 +194,7 @@ public class PersistenceModelTests
         var root = new MediaRoot
         {
             Id = Guid.NewGuid(),
+            Name = "Media",
             AbsolutePath = "C:\\media",
             CreatedAt = now
         };

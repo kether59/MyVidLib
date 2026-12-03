@@ -177,7 +177,7 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("LastVerifiedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid>("MediaRootId")
+                    b.Property<Guid?>("MediaRootId")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("MediaWorkId")
@@ -379,6 +379,11 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("ModifiedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("PathCaseMode")
                         .HasColumnType("INTEGER");
 
@@ -389,7 +394,7 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UQ_MediaRoots_AbsolutePath");
 
                     b.HasIndex("AvailabilityStatus")
-                        .IsUnique();
+                        .HasDatabaseName("IX_MediaRoots_AvailabilityStatus");
 
                     b.ToTable("MediaRoots", (string)null);
                 });
@@ -1199,8 +1204,7 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.HasOne("MyVidLib.Domain.Media.MediaRoot", "MediaRoot")
                         .WithMany("Files")
                         .HasForeignKey("MediaRootId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("MediaRoot");
                 });

@@ -79,6 +79,9 @@ public class PersistenceModelTests
         await context.Database.MigrateAsync();
         var data = await SeedWorksAndFiles(context);
 
+        await AssertAllModelTablesCreated(context, connection);
+        await AssertTriggersCreated(connection);
+        await AssertIndexesCreated(connection);
         context.ChangeTracker.Clear();
         var materialized = await context.MediaWorks.OrderBy(work => work.WorkType).ToListAsync();
         Assert.Collection(
@@ -88,6 +91,8 @@ public class PersistenceModelTests
             work => Assert.IsType<Episode>(work));
 
         await AssertEpisodeSeasonRequired(connection);
+        await AssertEpisodeSeasonBelongsToSeries(context, connection, data);
+        await AssertSeriesCannotHaveAssignments(connection, data);
         await AssertActivePrimaryAssignmentIndexes(context, data);
         await AssertMultipleConfirmedCopies(context, data);
         await AssertForeignKeysEnabled(connection);
@@ -100,14 +105,15 @@ public class PersistenceModelTests
         await connection.OpenAsync();
         await using var context = CreateContext(connection);
 
-        var initialMigration = context.Database.GetMigrations()
-            .Single(migration => migration.EndsWith("_InitialCreate", StringComparison.Ordinal));
-        await context.GetService<IMigrator>().MigrateAsync(initialMigration);
+        var previousMigration = context.Database.GetMigrations()
+            .Single(migration => migration.EndsWith("_EnforceWorkAssignmentRules", StringComparison.Ordinal));
+        await context.GetService<IMigrator>().MigrateAsync(previousMigration);
 
         var data = await SeedWorksAndFiles(context, includeEpisode: false);
         var savedMovieId = data.Movie.Id;
 
         await context.Database.MigrateAsync();
+        await AssertTriggersCreated(connection);
         context.ChangeTracker.Clear();
         Assert.NotNull(await context.Set<Movie>().FindAsync(savedMovieId));
 
@@ -215,6 +221,214 @@ public class PersistenceModelTests
         command.Parameters.AddWithValue("$createdAt", DateTime.UtcNow);
 
         await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
+    }
+
+    private static async Task AssertTriggersCreated(SqliteConnection connection)
+    {
+        var expectedTriggers = new[]
+        {
+            "TR_MediaWorks_Episode_SeasonRequired_Insert",
+            "TR_MediaWorks_Episode_SeasonRequired_Update",
+            "TR_MediaWorks_Episode_SeasonSeries_Insert",
+            "TR_MediaWorks_Episode_SeasonSeries_Update",
+            "TR_MediaWorks_NoSeriesAssignment_Update",
+            "TR_MediaFileAssignments_NoSeries_Insert",
+            "TR_MediaFileAssignments_NoSeries_Update"
+        };
+        var triggers = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT name, sql FROM sqlite_master WHERE type = 'trigger';";
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            triggers.Add(reader.GetString(0), reader.GetString(1));
+        }
+
+        foreach (var trigger in expectedTriggers)
+        {
+            Assert.Contains(trigger, triggers.Keys);
+            Assert.Contains("CREATE TRIGGER", triggers[trigger], StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static async Task AssertAllModelTablesCreated(
+        MyVidLibDbContext context,
+        SqliteConnection connection)
+    {
+        var expectedTables = context.Model.GetEntityTypes()
+            .Select(entityType => entityType.GetTableName())
+            .Where(name => name is not null)
+            .Select(name => name!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        var actualTables = new List<string>();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            SELECT name
+            FROM sqlite_master
+            WHERE type = 'table'
+                AND name NOT LIKE 'sqlite_%'
+                AND name NOT IN ('__EFMigrationsHistory', '__EFMigrationsLock')
+            ORDER BY name;
+            """;
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            actualTables.Add(reader.GetString(0));
+        }
+
+        Assert.Equal(expectedTables, actualTables);
+    }
+
+    private static async Task AssertIndexesCreated(SqliteConnection connection)
+    {
+        var expectedIndexes = new[]
+        {
+            "UX_MediaFileAssignments_Work_PrimaryActive",
+            "UX_MediaFileAssignments_File_PrimaryActive",
+            "UQ_MediaFileDuplicates_Primary_Duplicate",
+            "UQ_MediaFileDuplicates_DuplicateFile_ConfirmedActive"
+        };
+        var actualIndexes = new List<string>();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'index';";
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            actualIndexes.Add(reader.GetString(0));
+        }
+
+        foreach (var index in expectedIndexes)
+        {
+            Assert.Contains(index, actualIndexes);
+        }
+    }
+
+    private static async Task AssertEpisodeSeasonBelongsToSeries(
+        MyVidLibDbContext context,
+        SqliteConnection connection,
+        SeedData data)
+    {
+        var otherSeries = CreateSeries(DateTime.UtcNow);
+        var otherSeason = new Season
+        {
+            Id = Guid.NewGuid(),
+            SeriesWorkId = otherSeries.Id,
+            Series = otherSeries,
+            SeasonKind = SeasonKind.Normal,
+            SeasonNumber = 1,
+            SortOrder = 1,
+            Title = "Other series season",
+            CreatedAt = DateTime.UtcNow
+        };
+        context.AddRange(otherSeries, otherSeason);
+        await context.SaveChangesAsync();
+
+        await AssertEpisodeInsertRejected(connection, data.Series.Id, otherSeason.Id);
+        await AssertEpisodeInsertRejected(connection, data.Series.Id, Guid.NewGuid());
+
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            UPDATE "MediaWorks"
+            SET "SeasonId" = $seasonId
+            WHERE "Id" = $episodeId;
+            """;
+        command.Parameters.AddWithValue("$seasonId", otherSeason.Id);
+        command.Parameters.AddWithValue("$episodeId", data.Episode.Id);
+        await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
+
+        command.CommandText =
+            """
+            UPDATE "MediaWorks"
+            SET "SeriesWorkId" = $seriesId
+            WHERE "Id" = $episodeId;
+            """;
+        command.Parameters.Clear();
+        command.Parameters.AddWithValue("$seriesId", otherSeries.Id);
+        command.Parameters.AddWithValue("$episodeId", data.Episode.Id);
+        await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
+    }
+
+    private static async Task AssertEpisodeInsertRejected(
+        SqliteConnection connection,
+        Guid seriesId,
+        Guid seasonId)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            INSERT INTO "MediaWorks"
+                ("Id", "WorkType", "SeriesWorkId", "SeasonId", "CatalogueStatus", "CreatedAt", "IsArchived")
+            VALUES ($id, 2, $seriesId, $seasonId, 0, $createdAt, 0);
+            """;
+        command.Parameters.AddWithValue("$id", Guid.NewGuid());
+        command.Parameters.AddWithValue("$seriesId", seriesId);
+        command.Parameters.AddWithValue("$seasonId", seasonId);
+        command.Parameters.AddWithValue("$createdAt", DateTime.UtcNow);
+
+        await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
+    }
+
+    private static async Task AssertSeriesCannotHaveAssignments(SqliteConnection connection, SeedData data)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            INSERT INTO "MediaFileAssignments"
+                ("Id", "MediaWorkId", "MediaFileId", "Role", "MatchStatus", "AssociatedAt", "IsArchived")
+            VALUES ($id, $seriesId, $fileId, 0, 1, $associatedAt, 0);
+            """;
+        command.Parameters.AddWithValue("$id", Guid.NewGuid());
+        command.Parameters.AddWithValue("$seriesId", data.Series.Id);
+        command.Parameters.AddWithValue("$fileId", data.FirstFile.Id);
+        command.Parameters.AddWithValue("$associatedAt", DateTime.UtcNow);
+        await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
+
+        command.CommandText =
+            """
+            INSERT INTO "MediaFileAssignments"
+                ("Id", "MediaWorkId", "MediaFileId", "Role", "MatchStatus", "AssociatedAt", "IsArchived")
+            VALUES ($id, $movieId, $fileId, 0, 1, $associatedAt, 0);
+            """;
+        command.Parameters.Clear();
+        var assignmentId = Guid.NewGuid();
+        command.Parameters.AddWithValue("$id", assignmentId);
+        command.Parameters.AddWithValue("$movieId", data.Movie.Id);
+        command.Parameters.AddWithValue("$fileId", data.FirstFile.Id);
+        command.Parameters.AddWithValue("$associatedAt", DateTime.UtcNow);
+        await command.ExecuteNonQueryAsync();
+
+        command.CommandText =
+            """
+            UPDATE "MediaFileAssignments"
+            SET "MediaWorkId" = $seriesId
+            WHERE "Id" = $assignmentId;
+            """;
+        command.Parameters.Clear();
+        command.Parameters.AddWithValue("$seriesId", data.Series.Id);
+        command.Parameters.AddWithValue("$assignmentId", assignmentId);
+        await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
+
+        command.CommandText =
+            """
+            UPDATE "MediaWorks"
+            SET "WorkType" = 1
+            WHERE "Id" = $movieId;
+            """;
+        command.Parameters.Clear();
+        command.Parameters.AddWithValue("$movieId", data.Movie.Id);
+        await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
+
+        command.CommandText = "DELETE FROM \"MediaFileAssignments\" WHERE \"Id\" = $assignmentId;";
+        command.Parameters.Clear();
+        command.Parameters.AddWithValue("$assignmentId", assignmentId);
+        await command.ExecuteNonQueryAsync();
     }
 
     private static async Task AssertActivePrimaryAssignmentIndexes(

@@ -543,6 +543,10 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                             t.HasTrigger("TR_MediaWorks_Episode_SeasonRequired_Update");
 
+                            t.HasTrigger("TR_MediaWorks_Episode_SeasonSeries_Insert");
+
+                            t.HasTrigger("TR_MediaWorks_Episode_SeasonSeries_Update");
+
                             t.HasTrigger("TR_MediaWorks_NoSeriesAssignment_Update");
                         });
 

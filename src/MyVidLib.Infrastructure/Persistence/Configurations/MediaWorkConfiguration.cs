@@ -18,6 +18,8 @@ public class MediaWorkConfiguration : IEntityTypeConfiguration<MediaWork>
         {
             table.HasTrigger("TR_MediaWorks_Episode_SeasonRequired_Insert");
             table.HasTrigger("TR_MediaWorks_Episode_SeasonRequired_Update");
+            table.HasTrigger("TR_MediaWorks_Episode_SeasonSeries_Insert");
+            table.HasTrigger("TR_MediaWorks_Episode_SeasonSeries_Update");
             table.HasTrigger("TR_MediaWorks_NoSeriesAssignment_Update");
         });
 

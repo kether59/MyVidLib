@@ -20,6 +20,7 @@ public static class ServiceCollectionExtensions
             options.EnableSensitiveDataLogging(false);
         });
 
+        services.AddSingleton<IBlockingFileSystemWorker, BlockingFileSystemWorker>();
         services.AddScoped<IMediaRootRepository, EfMediaRootRepository>();
         services.AddScoped<IMediaRootPathService, MediaRootPathService>();
         services.AddScoped<MediaRootService>();

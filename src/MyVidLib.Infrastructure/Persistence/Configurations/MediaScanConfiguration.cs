@@ -10,6 +10,10 @@ public sealed class MediaScanConfiguration : IEntityTypeConfiguration<MediaScan>
     {
         builder.ToTable("MediaScans");
         builder.HasKey(scan => scan.Id);
+        builder.Property(scan => scan.MediaRootNameSnapshot)
+            .HasMaxLength(200);
+        builder.Property(scan => scan.MediaRootPathSnapshot)
+            .HasMaxLength(32767);
         builder.HasIndex(scan => new { scan.MediaRootId, scan.StartedAt })
             .HasDatabaseName("IX_MediaScans_MediaRootId_StartedAt");
         builder.HasOne(scan => scan.MediaRoot)

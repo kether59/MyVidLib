@@ -65,7 +65,7 @@
                 <Button DockPanel.Dock="Top"
                         Content="Cancel scan"
                         Command="{Binding CancelScanCommand}"
-                        IsEnabled="{Binding IsScanning}"
+                        IsEnabled="{Binding CanCancelScan}"
                         HorizontalAlignment="Left"/>
                 <Button DockPanel.Dock="Top"
                         Content="Load scan history"
@@ -84,6 +84,10 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="2">
+                                <TextBlock Text="{Binding SourceDisplayName}"
+                                           FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding MediaRootPathSnapshot}"
+                                           FontSize="11"/>
                                 <TextBlock Text="{Binding Status}"
                                            FontWeight="SemiBold"/>
                                 <TextBlock Text="{Binding StartedAt}"
@@ -95,6 +99,31 @@
                                 <TextBlock Text="{Binding FilesMarkedMissingCount, StringFormat=Missing: {0}}"
                                            FontSize="11"/>
                                 <TextBlock Text="{Binding ErrorCount, StringFormat=Errors: {0}}"
+                                           FontSize="11"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <Button DockPanel.Dock="Bottom"
+                        Content="Load deleted-source history"
+                        Command="{Binding LoadDeletedSourceScanHistoryCommand}"
+                        HorizontalAlignment="Left"/>
+                <ListBox DockPanel.Dock="Bottom"
+                         Height="100"
+                         ItemsSource="{Binding DeletedSourceScans}"
+                         Background="#252526"
+                         BorderBrush="#3F3F46"
+                         Foreground="#E0E0E0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="2">
+                                <TextBlock Text="{Binding SourceDisplayName}"
+                                           FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding MediaRootPathSnapshot}"
+                                           FontSize="11"/>
+                                <TextBlock Text="{Binding Status}"
+                                           FontSize="11"/>
+                                <TextBlock Text="{Binding StartedAt}"
                                            FontSize="11"/>
                             </StackPanel>
                         </DataTemplate>

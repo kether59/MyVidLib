@@ -115,7 +115,7 @@ public class MediaRootManagementTests
     }
 
     [Fact]
-    public async Task PathService_CancelledWaitKeepsProbeKeyUntilBlockedProbeCompletes()
+    public async Task PathService_CancellationWaitsForBlockedProbeToFinish()
     {
         var probeCalls = 0;
         var firstProbeEntered = new TaskCompletionSource<bool>(
@@ -153,7 +153,7 @@ public class MediaRootManagementTests
         await firstProbeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstRequest);
+        Assert.False(firstRequest.IsCompleted);
 
         var blockedRequest = await service.CheckAvailabilityAsync(key, CancellationToken.None);
         Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, blockedRequest.Status);
@@ -161,6 +161,7 @@ public class MediaRootManagementTests
 
         releaseFirstProbe.Set();
         await firstProbeFinished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstRequest);
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         while (!secondProbeEntered.Task.IsCompleted)
@@ -174,9 +175,9 @@ public class MediaRootManagementTests
     }
 
     [Fact]
-    public async Task PathService_CancellationWhileWaitingForSlotDoesNotLeakSlot()
+    public async Task PathService_CancellationWhileWaitingForWorkerDoesNotStartProbe()
     {
-        const int occupiedSlots = 4;
+        const int occupiedSlots = 2;
         var enteredProbes = 0;
         var allProbesEntered = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);

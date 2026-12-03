@@ -596,7 +596,7 @@ Règles impératives :
 
 Les compteurs de scan distinguent les fichiers vidéo découverts, ajoutés, modifiés, marqués manquants et le nombre d'erreurs. Le scan manuel prend en charge les formats AVI, MP4, MKV, MPEG, MPG, MOV, WMV, FLV, M4V, TS, M2TS, WEBM et VOB. Les liens symboliques et autres points de réanalyse ne sont pas suivis.
 
-La suppression d'une racine dissocie les scans historiques en mettant \`MediaRootId\` à \`null\` ; l'historique reste conservé et consultable.
+La suppression d'une racine dissocie les scans historiques en mettant \`MediaRootId\` à \`null\` ; l'historique reste conservé et consultable dans l'historique des sources supprimées. Chaque nouveau scan conserve aussi \`MediaRootOriginalId\`, \`MediaRootNameSnapshot\` et \`MediaRootPathSnapshot\`, sans clé étrangère, tels qu'ils étaient au démarrage du scan. Un renommage ou changement de chemin ultérieur ne réécrit pas ces snapshots. La migration renseigne les snapshots des scans encore liés à partir des informations de la source au moment de la migration ; l'identité des scans déjà orphelins reste inconnue et n'est jamais reconstruite par supposition.
 
 
 

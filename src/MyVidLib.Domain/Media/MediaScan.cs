@@ -19,6 +19,12 @@ public class MediaScan
 
     public Guid? MediaRootId { get; set; }
 
+    public Guid? MediaRootOriginalId { get; set; }
+
+    public string? MediaRootNameSnapshot { get; set; }
+
+    public string? MediaRootPathSnapshot { get; set; }
+
     public string? CorrelationId { get; set; }
 
     public int FilesDiscoveredCount { get; set; }

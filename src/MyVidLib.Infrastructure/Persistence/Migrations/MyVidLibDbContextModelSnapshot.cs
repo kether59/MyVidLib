@@ -447,6 +447,17 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("MediaRootId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("MediaRootNameSnapshot")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("MediaRootOriginalId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MediaRootPathSnapshot")
+                        .HasMaxLength(32767)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("ScanType")
                         .HasColumnType("INTEGER");
 

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using MyVidLib.Infrastructure.DependencyInjection;
+using MyVidLib.Infrastructure.Scanning;
 
 namespace MyVidLib.Infrastructure.Tests;
 
@@ -50,5 +51,18 @@ public class ServiceCollectionExtensionsTests
 
         // Assert
         Assert.NotNull(provider);
+    }
+
+    [Fact]
+    public void AddInfrastructure_RegistersOneSharedBlockingFilesystemWorker()
+    {
+        var services = new ServiceCollection();
+        services.AddInfrastructure("Data Source=:memory:");
+        using var provider = services.BuildServiceProvider();
+
+        var first = provider.GetRequiredService<IBlockingFileSystemWorker>();
+        var second = provider.GetRequiredService<IBlockingFileSystemWorker>();
+
+        Assert.Same(first, second);
     }
 }

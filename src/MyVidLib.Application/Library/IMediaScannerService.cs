@@ -12,4 +12,8 @@ public interface IMediaScannerService
         Guid mediaRootId,
         int count,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<MediaScanDto>> GetRecentOrphanedScansAsync(
+        int count,
+        CancellationToken cancellationToken);
 }

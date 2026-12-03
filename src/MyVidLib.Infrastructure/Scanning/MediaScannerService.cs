@@ -17,7 +17,7 @@ public sealed class MediaScannerService : IMediaScannerService
             ".flv", ".m4v", ".ts", ".m2ts", ".webm", ".vob"
         ],
         StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> ScanLocks = new();
+    private static readonly ConcurrentDictionary<Guid, ScanGate> ScanGates = new();
     private static readonly TimeSpan MissingGracePeriod = TimeSpan.FromHours(24);
     private const int MissingScanThreshold = 3;
     private const int MaximumHistoryCount = 50;
@@ -26,17 +26,34 @@ public sealed class MediaScannerService : IMediaScannerService
     private readonly IMediaRootPathService _pathService;
     private readonly ILogger<MediaScannerService> _logger;
     private readonly TimeProvider _timeProvider;
+    private readonly IBlockingFileSystemWorker _fileSystemWorker;
 
     public MediaScannerService(
         MyVidLibDbContext context,
         IMediaRootPathService pathService,
         ILogger<MediaScannerService> logger,
         TimeProvider timeProvider)
+        : this(
+            context,
+            pathService,
+            logger,
+            timeProvider,
+            new BlockingFileSystemWorker())
+    {
+    }
+
+    public MediaScannerService(
+        MyVidLibDbContext context,
+        IMediaRootPathService pathService,
+        ILogger<MediaScannerService> logger,
+        TimeProvider timeProvider,
+        IBlockingFileSystemWorker fileSystemWorker)
     {
         _context = context;
         _pathService = pathService;
         _logger = logger;
         _timeProvider = timeProvider;
+        _fileSystemWorker = fileSystemWorker;
     }
 
     public async Task<MediaScanDto> ScanAsync(
@@ -47,20 +64,32 @@ public sealed class MediaScannerService : IMediaScannerService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var scanLock = ScanLocks.GetOrAdd(mediaRootId, static _ => new SemaphoreSlim(1, 1));
-        await scanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var scanGate = ScanGates.GetOrAdd(mediaRootId, static _ => new ScanGate());
+        if (!scanGate.AdmissionSlots.Wait(0))
+        {
+            throw new MediaScanAlreadyActiveException(mediaRootId);
+        }
+
         try
         {
-            return await ScanRootAsync(
-                    mediaRootId,
-                    correlationId,
-                    progress,
-                    cancellationToken)
-                .ConfigureAwait(false);
+            await scanGate.ScanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await ScanRootAsync(
+                        mediaRootId,
+                        correlationId,
+                        progress,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                scanGate.ScanLock.Release();
+            }
         }
         finally
         {
-            scanLock.Release();
+            scanGate.AdmissionSlots.Release();
         }
     }
 
@@ -69,12 +98,7 @@ public sealed class MediaScannerService : IMediaScannerService
         int count,
         CancellationToken cancellationToken)
     {
-        if (count is < 1 or > MaximumHistoryCount)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(count),
-                $"The scan history count must be between 1 and {MaximumHistoryCount}.");
-        }
+        ValidateHistoryCount(count);
 
         var scans = await _context.MediaScans
             .AsNoTracking()
@@ -85,6 +109,33 @@ public sealed class MediaScannerService : IMediaScannerService
             .ConfigureAwait(false);
 
         return scans.Select(ToDto).ToArray();
+    }
+
+    public async Task<IReadOnlyList<MediaScanDto>> GetRecentOrphanedScansAsync(
+        int count,
+        CancellationToken cancellationToken)
+    {
+        ValidateHistoryCount(count);
+
+        var scans = await _context.MediaScans
+            .AsNoTracking()
+            .Where(scan => scan.MediaRootId == null)
+            .OrderByDescending(scan => scan.StartedAt)
+            .Take(count)
+            .ToArrayAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return scans.Select(ToDto).ToArray();
+    }
+
+    private static void ValidateHistoryCount(int count)
+    {
+        if (count is < 1 or > MaximumHistoryCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(count),
+                $"The scan history count must be between 1 and {MaximumHistoryCount}.");
+        }
     }
 
     private async Task<MediaScanDto> ScanRootAsync(
@@ -111,6 +162,9 @@ public sealed class MediaScannerService : IMediaScannerService
             Status = ScanStatus.Failed,
             StartedAt = startedAt,
             MediaRootId = mediaRootId,
+            MediaRootOriginalId = mediaRoot.Id,
+            MediaRootNameSnapshot = mediaRoot.Name,
+            MediaRootPathSnapshot = mediaRoot.AbsolutePath,
             CorrelationId = correlationId
         };
         var rootScope = CreateScope(string.Empty, startedAt);
@@ -214,7 +268,11 @@ public sealed class MediaScannerService : IMediaScannerService
                         FileAttributes attributes;
                         try
                         {
-                            attributes = File.GetAttributes(entry);
+                            attributes = await _fileSystemWorker.RunAsync(
+                                    "entry-attributes",
+                                    () => File.GetAttributes(entry),
+                                    cancellationToken)
+                                .ConfigureAwait(false);
                         }
                         catch (Exception exception) when (IsFileSystemException(exception))
                         {
@@ -249,21 +307,29 @@ public sealed class MediaScannerService : IMediaScannerService
                         scan.FilesDiscoveredCount++;
                         try
                         {
-                            var fileInfo = new FileInfo(entry);
-                            fileInfo.Refresh();
-                            if (!fileInfo.Exists)
-                            {
-                                throw new FileNotFoundException(
-                                    "The file disappeared during scanning.");
-                            }
+                            var metadata = await _fileSystemWorker.RunAsync(
+                                    "file-metadata",
+                                    () =>
+                                    {
+                                        var fileInfo = new FileInfo(entry);
+                                        fileInfo.Refresh();
+                                        return fileInfo.Exists
+                                            ? new FileMetadata(
+                                                fileInfo.Length,
+                                                fileInfo.LastWriteTimeUtc)
+                                            : throw new FileNotFoundException(
+                                                "The file disappeared during scanning.");
+                                    },
+                                    cancellationToken)
+                                .ConfigureAwait(false);
 
                             UpsertObservedFile(
                                 mediaRootId,
                                 relativePath,
                                 normalizedPath,
                                 extension,
-                                fileInfo.Length,
-                                fileInfo.LastWriteTimeUtc,
+                                metadata.Length,
+                                metadata.LastWriteTimeUtc,
                                 filesByPath,
                                 scan,
                                 UtcNow());
@@ -403,17 +469,20 @@ public sealed class MediaScannerService : IMediaScannerService
         string absolutePath,
         CancellationToken cancellationToken)
     {
-        return await Task.Run(() =>
-        {
-            var entries = new List<string>();
-            foreach (var entry in Directory.EnumerateFileSystemEntries(absolutePath))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                entries.Add(entry);
-            }
+        return await _fileSystemWorker.RunAsync(
+                    "directory-enumeration",
+                    () =>
+                    {
+                        var entries = new List<string>();
+                        foreach (var entry in Directory.EnumerateFileSystemEntries(absolutePath))
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            entries.Add(entry);
+                        }
 
-            return entries.ToArray();
-        }, CancellationToken.None).ConfigureAwait(false);
+                        return entries.ToArray();
+                    },
+                    cancellationToken).ConfigureAwait(false);
     }
 
     private void UpsertObservedFile(
@@ -450,7 +519,7 @@ public sealed class MediaScannerService : IMediaScannerService
         }
 
         if (file.SizeBytes != sizeBytes
-            || file.SourceLastModifiedAt != sourceLastModifiedAt)
+                    || file.SourceLastModifiedAt != sourceLastModifiedAt)
         {
             scan.FilesChangedCount++;
         }
@@ -628,6 +697,9 @@ public sealed class MediaScannerService : IMediaScannerService
         return new MediaScanDto(
             scan.Id,
             scan.MediaRootId,
+            scan.MediaRootOriginalId,
+            scan.MediaRootNameSnapshot,
+            scan.MediaRootPathSnapshot,
             scan.ScanType,
             scan.Status,
             scan.StartedAt,
@@ -640,4 +712,13 @@ public sealed class MediaScannerService : IMediaScannerService
     }
 
     private sealed record DirectoryEntry(string AbsolutePath, string RelativePath);
+
+    private sealed record FileMetadata(long Length, DateTime LastWriteTimeUtc);
+
+    private sealed class ScanGate
+    {
+        public SemaphoreSlim ScanLock { get; } = new(1, 1);
+
+        public SemaphoreSlim AdmissionSlots { get; } = new(2, 2);
+    }
 }

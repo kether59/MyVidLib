@@ -25,10 +25,16 @@ public partial class MainViewModel : ObservableObject
     private ObservableCollection<MediaScanDto> _recentScans = [];
 
     [ObservableProperty]
+    private ObservableCollection<MediaScanDto> _deletedSourceScans = [];
+
+    [ObservableProperty]
     private string _scanProgressMessage = "Select a source to scan.";
 
     [ObservableProperty]
     private bool _isScanning;
+
+    [ObservableProperty]
+    private bool _isScanCancellationRequested;
 
     [NotifyCanExecuteChangedFor(nameof(ScanSelectedSourceCommand))]
     [ObservableProperty]
@@ -61,6 +67,8 @@ public partial class MainViewModel : ObservableObject
     public IReadOnlyList<PathCaseMode> PathCaseModes { get; } =
         [PathCaseMode.Insensitive, PathCaseMode.Sensitive];
 
+    public bool CanCancelScan => IsScanning && !IsScanCancellationRequested;
+
     public MainViewModel(
         ILogger<MainViewModel> logger,
         IServiceScopeFactory scopeFactory)
@@ -91,6 +99,16 @@ public partial class MainViewModel : ObservableObject
         IsAvailable = value.AvailabilityStatus == MediaRootAvailabilityStatus.Accessible;
         RecentScans.Clear();
         ScanProgressMessage = "Load scan history or start a scan.";
+    }
+
+    partial void OnIsScanningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanCancelScan));
+    }
+
+    partial void OnIsScanCancellationRequestedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanCancelScan));
     }
 
     [RelayCommand]
@@ -251,6 +269,20 @@ public partial class MainViewModel : ObservableObject
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    [RelayCommand]
+    private async Task LoadDeletedSourceScanHistoryAsync(CancellationToken cancellationToken)
+    {
+        await ExecuteScannerAsync(async scanner =>
+        {
+            var scans = await scanner.GetRecentOrphanedScansAsync(50, cancellationToken)
+                .ConfigureAwait(true);
+            DeletedSourceScans = new ObservableCollection<MediaScanDto>(scans);
+            ScanProgressMessage = scans.Count == 0
+                ? "No scans for deleted sources."
+                : $"{scans.Count} recent scan(s) for deleted sources.";
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     [RelayCommand(CanExecute = nameof(CanScanSelectedSource))]
     private async Task ScanSelectedSourceAsync(CancellationToken cancellationToken)
     {
@@ -261,6 +293,7 @@ public partial class MainViewModel : ObservableObject
 
         var rootId = SelectedMediaRoot.Id;
         IsBusy = true;
+        IsScanCancellationRequested = false;
         IsScanning = true;
         WarningMessage = string.Empty;
         ScanProgressMessage = "Starting scan...";
@@ -270,6 +303,11 @@ public partial class MainViewModel : ObservableObject
             var scanner = scope.ServiceProvider.GetRequiredService<IMediaScannerService>();
             var progress = new Progress<MediaScanProgressDto>(update =>
             {
+                if (IsScanCancellationRequested)
+                {
+                    return;
+                }
+
                 var directory = string.IsNullOrEmpty(update.RelativeDirectoryPath)
                     ? PathText
                     : update.RelativeDirectoryPath;
@@ -300,7 +338,8 @@ public partial class MainViewModel : ObservableObject
         catch (OperationCanceledException)
         {
             StatusMessage = "Scan cancelled. Observed files were preserved.";
-            ScanProgressMessage = "Scan cancelled.";
+            ScanProgressMessage =
+                "Annulation terminée — aucune opération filesystem du scan n'est encore active.";
             _logger.LogInformation("M1.3 media scan cancelled.");
             try
             {
@@ -312,6 +351,12 @@ public partial class MainViewModel : ObservableObject
                     "The scan was cancelled, but its history could not be refreshed.";
                 _logger.LogError(exception, "Unable to refresh history after scan cancellation.");
             }
+        }
+        catch (MediaScanAlreadyActiveException exception)
+        {
+            StatusMessage = "A scan is already running or waiting for this source.";
+            ScanProgressMessage = StatusMessage;
+            _logger.LogInformation(exception, "A duplicate media scan request was rejected.");
         }
         catch (MediaRootNotFoundException exception)
         {
@@ -344,6 +389,14 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void CancelScan()
     {
+        if (!CanCancelScan)
+        {
+            return;
+        }
+
+        IsScanCancellationRequested = true;
+        ScanProgressMessage =
+            "Annulation demandée — attente de la fin de l'opération système en cours…";
         ScanSelectedSourceCommand.Cancel();
     }
 

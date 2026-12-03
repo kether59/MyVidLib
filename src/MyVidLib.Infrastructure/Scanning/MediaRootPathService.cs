@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using MyVidLib.Application.Library;
 using MyVidLib.Domain.Media;
 
@@ -11,23 +12,36 @@ namespace MyVidLib.Infrastructure.Scanning;
 public sealed partial class MediaRootPathService : IMediaRootPathService
 {
     private static readonly char[] Separators = ['\\', '/'];
-    private static readonly SemaphoreSlim ProbeSlots = new(4, 4);
     private static readonly ConcurrentDictionary<string, object> ActiveProbes = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, DateTimeOffset> ProbeCooldowns =
         new(StringComparer.Ordinal);
     private readonly TimeSpan _availabilityTimeout;
     private readonly TimeSpan _retryCooldown;
     private readonly Func<string, CancellationToken, MediaRootAvailabilityProbe> _availabilityProbe;
+    private readonly IBlockingFileSystemWorker _fileSystemWorker;
 
     public MediaRootPathService()
-        : this(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), ProbeAvailabilityCore)
+        : this(new BlockingFileSystemWorker())
+    {
+    }
+
+    public MediaRootPathService(IBlockingFileSystemWorker fileSystemWorker)
+        : this(
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(30),
+            ProbeAvailabilityCore,
+            fileSystemWorker)
     {
     }
 
     public MediaRootPathService(
         TimeSpan availabilityTimeout,
         Func<string, CancellationToken, MediaRootAvailabilityProbe> availabilityProbe)
-        : this(availabilityTimeout, TimeSpan.FromSeconds(30), availabilityProbe)
+        : this(
+            availabilityTimeout,
+            TimeSpan.FromSeconds(30),
+            availabilityProbe,
+            new BlockingFileSystemWorker())
     {
     }
 
@@ -35,6 +49,19 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         TimeSpan availabilityTimeout,
         TimeSpan retryCooldown,
         Func<string, CancellationToken, MediaRootAvailabilityProbe> availabilityProbe)
+        : this(
+            availabilityTimeout,
+            retryCooldown,
+            availabilityProbe,
+            new BlockingFileSystemWorker())
+    {
+    }
+
+    public MediaRootPathService(
+        TimeSpan availabilityTimeout,
+        TimeSpan retryCooldown,
+        Func<string, CancellationToken, MediaRootAvailabilityProbe> availabilityProbe,
+        IBlockingFileSystemWorker fileSystemWorker)
     {
         if (availabilityTimeout <= TimeSpan.Zero)
         {
@@ -53,6 +80,8 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         _retryCooldown = retryCooldown;
         _availabilityProbe = availabilityProbe
             ?? throw new ArgumentNullException(nameof(availabilityProbe));
+        _fileSystemWorker = fileSystemWorker
+            ?? throw new ArgumentNullException(nameof(fileSystemWorker));
     }
 
     [GeneratedRegex(
@@ -181,34 +210,20 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
             return GetBusyProbe(absolutePath);
         }
 
-        var probeTask = Task.Run(async () =>
-        {
-            await ProbeSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                return _availabilityProbe(absolutePath, cancellationToken);
-            }
-            finally
-            {
-                ProbeSlots.Release();
-            }
-        }, CancellationToken.None);
-        _ = probeTask.ContinueWith(
-            probeCompletedTask =>
-            {
-                ((ICollection<KeyValuePair<string, object>>)ActiveProbes)
-                    .Remove(new KeyValuePair<string, object>(key, probeIdentity));
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-
+        var stopwatch = Stopwatch.StartNew();
         try
         {
-            var result = await probeTask
-                .WaitAsync(_availabilityTimeout, cancellationToken)
+            var result = await _fileSystemWorker.RunAsync(
+                    "availability-probe",
+                    () => _availabilityProbe(absolutePath, cancellationToken),
+                    cancellationToken)
                 .ConfigureAwait(false);
+            if (stopwatch.Elapsed >= _availabilityTimeout)
+            {
+                ProbeCooldowns[key] = DateTimeOffset.UtcNow.Add(_retryCooldown);
+                return GetTimeoutProbe(absolutePath);
+            }
+
             ProbeCooldowns.TryRemove(key, out _);
             return result;
         }
@@ -217,10 +232,10 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
             ProbeCooldowns.TryRemove(key, out _);
             throw;
         }
-        catch (TimeoutException)
+        catch (FileSystemWorkerCapacityException)
         {
-            ProbeCooldowns[key] = DateTimeOffset.UtcNow.Add(_retryCooldown);
-            return GetTimeoutProbe(absolutePath);
+            ProbeCooldowns.TryRemove(key, out _);
+            throw;
         }
         catch (UnauthorizedAccessException)
         {
@@ -249,6 +264,11 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
             return new MediaRootAvailabilityProbe(
                 MediaRootAvailabilityStatus.Unknown,
                 MediaRootAvailabilityDiagnostic.Unknown);
+        }
+        finally
+        {
+            ((ICollection<KeyValuePair<string, object>>)ActiveProbes)
+                .Remove(new KeyValuePair<string, object>(key, probeIdentity));
         }
     }
 

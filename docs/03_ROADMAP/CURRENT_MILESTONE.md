@@ -3,10 +3,10 @@
 ## Informations générales
 
 - Projet : MyVidLib
-- Statut : implémentation M1.2 terminée, validation finale en attente
+- Statut : implémentation M1.3 terminée, validations techniques réussies
 - Milestone actuel : M1
-- Mission courante : M1.2 - Gestion des dossiers sources
-- Dernière mission validée : aucune
+- Mission courante : M1.3 - Scan récursif des médias
+- Dernière mission validée : M1.2 - Gestion des dossiers sources
 
 ## Missions
 
@@ -18,17 +18,19 @@
 | M0.4 Première compilation | fait |
 | M0.5 Mise en place des tests | fait |
 | M1.1 Modèle de données | fait |
-| M1.2 Gestion des dossiers sources | Implémentée, validation en attente |
+| M1.2 Gestion des dossiers sources | fait |
+| M1.3 Scan récursif des médias | fait |
 
-Les missions M1.3 à M8 restent non commencées.
+Les missions M1.4 à M8 restent non commencées.
 
 ## Fonctionnalités validées
 
-Aucune.
+- M1.2 : gestion WPF des sources, persistance SQLite et vérification de disponibilité.
+- M1.3 : scan récursif manuel, suivi de progression et annulation, historique persistant, détection des changements et réconciliation prudente des absences.
 
 ## Architecture actuelle
 
-Clean Architecture initialisée. La gestion des dossiers sources est implémentée dans Domain, Application, Infrastructure et WPF.
+Clean Architecture. La gestion des sources et le scan récursif sont implémentés dans Domain, Application, Infrastructure et WPF.
 
 ## Décisions techniques validées
 
@@ -39,17 +41,19 @@ Les choix du dossier Architecture sont proposés, pas validés.
 
 ## Problèmes connus
 
-Aucune implémentation existante ne permet encore de confirmer les décisions proposées.
+Les builds signalent des avis NU1902/NU1903 sur des dépendances NuGet préexistantes ; ils n'empêchent ni la compilation ni les tests.
 
 ## Dernière validation
 
 - Compilation : réussie
-- Tests ciblés M1.2 : réussis
+- Tests : réussis
+- Migrations EF Core : aucun changement de modèle en attente
+- Démarrage WPF : fenêtre principale ouverte ; commandes de scan, d'annulation et d'historique détectées par UI Automation
 - Date : 2026-12-03
 
 ## Prochaine mission
 
-Attendre la validation explicite de M1.2 avant de commencer M1.3.
+Attendre la validation explicite de M1.3 avant de commencer M1.4.
 
 ## Consignes de reprise
 

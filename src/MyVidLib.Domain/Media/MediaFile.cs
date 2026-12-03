@@ -28,6 +28,9 @@ public class MediaFile
     /// <summary>Taille du fichier en octets.</summary>
     public long SizeBytes { get; set; }
 
+    /// <summary>Dernière date de modification observée sur le système de fichiers.</summary>
+    public DateTime? SourceLastModifiedAt { get; set; }
+
     /// <summary>Statut de disponibilité.</summary>
     public MediaFileAvailabilityStatus AvailabilityStatus { get; set; }
 
@@ -36,6 +39,12 @@ public class MediaFile
 
     /// <summary>Dernière vérification fiable de présence ou absence.</summary>
     public DateTime? LastVerifiedAt { get; set; }
+
+    /// <summary>Nombre de scans fiables consécutifs où le fichier n'a pas été observé.</summary>
+    public int ConsecutiveMissingScans { get; set; }
+
+    /// <summary>Horodatage de la première absence fiable depuis la dernière observation.</summary>
+    public DateTime? FirstMissingAt { get; set; }
 
     /// <summary>Durée totale de l'épisode en ms, relative au début de l'épisode.</summary>
     public int? DurationMs { get; set; }

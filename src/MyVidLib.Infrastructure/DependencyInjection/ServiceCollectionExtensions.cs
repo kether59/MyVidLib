@@ -13,6 +13,7 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
     {
+        services.AddLogging();
         services.AddDbContext<MyVidLibDbContext>(options =>
         {
             options.UseSqlite(connectionString);
@@ -22,6 +23,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMediaRootRepository, EfMediaRootRepository>();
         services.AddScoped<IMediaRootPathService, MediaRootPathService>();
         services.AddScoped<MediaRootService>();
+        services.AddScoped<IMediaScannerService, MediaScannerService>();
+        services.AddSingleton(TimeProvider.System);
 
         return services;
     }

@@ -164,11 +164,17 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Property<int>("AvailabilityStatus")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("ConsecutiveMissingScans")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("DurationMs")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Extension")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("FirstMissingAt")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastSeenAt")
@@ -197,6 +203,9 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                     b.Property<long>("SizeBytes")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("SourceLastModifiedAt")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -420,6 +429,21 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Property<string>("CorrelationId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("ErrorCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FilesAddedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FilesChangedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FilesDiscoveredCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FilesMarkedMissingCount")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid?>("MediaRootId")
                         .HasColumnType("TEXT");
 
@@ -437,9 +461,10 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MediaRootId");
+                    b.HasIndex("MediaRootId", "StartedAt")
+                        .HasDatabaseName("IX_MediaScans_MediaRootId_StartedAt");
 
-                    b.ToTable("MediaScans");
+                    b.ToTable("MediaScans", (string)null);
                 });
 
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaScanError", b =>
@@ -503,9 +528,11 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MediaScanId");
+                    b.HasIndex("MediaScanId", "RelativeDirectoryPath")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_MediaScanScopes_Scan_RelativePath");
 
-                    b.ToTable("MediaScanScopes");
+                    b.ToTable("MediaScanScopes", (string)null);
                 });
 
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaWork", b =>
@@ -1279,7 +1306,8 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("MyVidLib.Domain.Media.MediaRoot", "MediaRoot")
                         .WithMany("Scans")
-                        .HasForeignKey("MediaRootId");
+                        .HasForeignKey("MediaRootId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("MediaRoot");
                 });

@@ -21,6 +21,16 @@ public class MediaScan
 
     public string? CorrelationId { get; set; }
 
+    public int FilesDiscoveredCount { get; set; }
+
+    public int FilesAddedCount { get; set; }
+
+    public int FilesChangedCount { get; set; }
+
+    public int FilesMarkedMissingCount { get; set; }
+
+    public int ErrorCount { get; set; }
+
     public virtual MediaRoot? MediaRoot { get; set; }
     public virtual ICollection<MediaScanScope> Scopes { get; set; } = new List<MediaScanScope>();
     public virtual ICollection<MediaScanError> Errors { get; set; } = new List<MediaScanError>();

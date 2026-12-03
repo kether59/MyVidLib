@@ -22,6 +22,16 @@ public partial class MainViewModel : ObservableObject
     private ObservableCollection<MediaRootDto> _mediaRoots = [];
 
     [ObservableProperty]
+    private ObservableCollection<MediaScanDto> _recentScans = [];
+
+    [ObservableProperty]
+    private string _scanProgressMessage = "Select a source to scan.";
+
+    [ObservableProperty]
+    private bool _isScanning;
+
+    [NotifyCanExecuteChangedFor(nameof(ScanSelectedSourceCommand))]
+    [ObservableProperty]
     private MediaRootDto? _selectedMediaRoot;
 
     [ObservableProperty]
@@ -40,12 +50,13 @@ public partial class MainViewModel : ObservableObject
     private string _warningMessage = string.Empty;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ScanSelectedSourceCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
     private bool _isAvailable;
 
-    public string VersionInfo => "M1.2 – Media source management";
+    public string VersionInfo => "M1.3 – Recursive media scanning";
 
     public IReadOnlyList<PathCaseMode> PathCaseModes { get; } =
         [PathCaseMode.Insensitive, PathCaseMode.Sensitive];
@@ -56,7 +67,7 @@ public partial class MainViewModel : ObservableObject
     {
         _logger = logger;
         _scopeFactory = scopeFactory;
-        _logger.LogInformation("MainViewModel created for M1.2.");
+        _logger.LogInformation("MainViewModel created for M1.3.");
     }
 
     partial void OnSelectedMediaRootChanged(MediaRootDto? value)
@@ -69,6 +80,8 @@ public partial class MainViewModel : ObservableObject
             PathText = string.Empty;
             SelectedPathCaseMode = PathCaseMode.Insensitive;
             IsAvailable = false;
+            RecentScans.Clear();
+            ScanProgressMessage = "Select a source to scan.";
             return;
         }
 
@@ -76,6 +89,8 @@ public partial class MainViewModel : ObservableObject
         PathText = value.AbsolutePath;
         SelectedPathCaseMode = value.PathCaseMode;
         IsAvailable = value.AvailabilityStatus == MediaRootAvailabilityStatus.Accessible;
+        RecentScans.Clear();
+        ScanProgressMessage = "Load scan history or start a scan.";
     }
 
     [RelayCommand]
@@ -131,8 +146,8 @@ public partial class MainViewModel : ObservableObject
         {
             _pendingUpdatePath = PathText.Trim();
             WarningMessage =
-                "Changing the path keeps this source ID but existing MediaFile references "
-                + "may become temporarily unavailable. M1.3 will reconcile these references.";
+                "Changing the path keeps this source ID. Existing indexed files are reconciled "
+                + "only after complete scans; physical files are never changed.";
             StatusMessage = "Confirm the path modification.";
             return;
         }
@@ -215,6 +230,124 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task RefreshScanHistoryAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedMediaRoot is null)
+        {
+            ScanProgressMessage = "Select a source to view scan history.";
+            return;
+        }
+
+        await ExecuteScannerAsync(async scanner =>
+        {
+            await RefreshScanHistoryCoreAsync(
+                    scanner,
+                    SelectedMediaRoot.Id,
+                    cancellationToken)
+                .ConfigureAwait(true);
+            ScanProgressMessage = RecentScans.Count == 0
+                ? "No scan history for this source."
+                : $"{RecentScans.Count} recent scan(s).";
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanScanSelectedSource))]
+    private async Task ScanSelectedSourceAsync(CancellationToken cancellationToken)
+    {
+        if (SelectedMediaRoot is null)
+        {
+            return;
+        }
+
+        var rootId = SelectedMediaRoot.Id;
+        IsBusy = true;
+        IsScanning = true;
+        WarningMessage = string.Empty;
+        ScanProgressMessage = "Starting scan...";
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var scanner = scope.ServiceProvider.GetRequiredService<IMediaScannerService>();
+            var progress = new Progress<MediaScanProgressDto>(update =>
+            {
+                var directory = string.IsNullOrEmpty(update.RelativeDirectoryPath)
+                    ? PathText
+                    : update.RelativeDirectoryPath;
+                ScanProgressMessage =
+                    $"Scanned {update.DirectoriesScanned} folder(s); "
+                    + $"{update.FilesDiscoveredCount} video file(s) found. {directory}";
+            });
+
+            var result = await scanner.ScanAsync(
+                    rootId,
+                    Guid.NewGuid().ToString("N"),
+                    progress,
+                    cancellationToken)
+                .ConfigureAwait(true);
+            await RefreshSourcesCoreAsync(CancellationToken.None).ConfigureAwait(true);
+            SelectedMediaRoot = MediaRoots.FirstOrDefault(root => root.Id == rootId);
+            await RefreshScanHistoryCoreAsync(scanner, rootId, CancellationToken.None)
+                .ConfigureAwait(true);
+            StatusMessage =
+                $"Scan {result.Status}: {result.FilesAddedCount} added, "
+                + $"{result.FilesChangedCount} changed, "
+                + $"{result.FilesMarkedMissingCount} missing, "
+                + $"{result.ErrorCount} error(s).";
+            ScanProgressMessage = result.Status == ScanStatus.Completed
+                ? "Scan complete."
+                : $"Scan ended with status {result.Status}.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Scan cancelled. Observed files were preserved.";
+            ScanProgressMessage = "Scan cancelled.";
+            _logger.LogInformation("M1.3 media scan cancelled.");
+            try
+            {
+                await RefreshScanHistoryCoreAsync(rootId).ConfigureAwait(true);
+            }
+            catch (Exception exception)
+            {
+                WarningMessage =
+                    "The scan was cancelled, but its history could not be refreshed.";
+                _logger.LogError(exception, "Unable to refresh history after scan cancellation.");
+            }
+        }
+        catch (MediaRootNotFoundException exception)
+        {
+            StatusMessage = "The selected source no longer exists.";
+            WarningMessage = exception.Message;
+            ScanProgressMessage = "Scan could not start.";
+            _logger.LogWarning(exception, "M1.3 media scan source was not found.");
+        }
+        catch (MediaScanRootDisabledException exception)
+        {
+            StatusMessage = "Enable the selected source before scanning.";
+            WarningMessage = StatusMessage;
+            ScanProgressMessage = "Scan could not start.";
+            _logger.LogWarning(exception, "M1.3 media scan source is disabled.");
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = "Unable to complete the scan.";
+            WarningMessage = "The media source could not be scanned. See the application log.";
+            ScanProgressMessage = "Scan failed.";
+            _logger.LogError(exception, "M1.3 media scan failed.");
+        }
+        finally
+        {
+            IsScanning = false;
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelScan()
+    {
+        ScanSelectedSourceCommand.Cancel();
+    }
+
+    [RelayCommand]
     private async Task RemoveSourceAsync(CancellationToken cancellationToken)
     {
         if (SelectedMediaRoot is null)
@@ -253,6 +386,67 @@ public partial class MainViewModel : ObservableObject
         var service = scope.ServiceProvider.GetRequiredService<MediaRootService>();
         var roots = await service.GetAllAsync(cancellationToken).ConfigureAwait(true);
         MediaRoots = new ObservableCollection<MediaRootDto>(roots);
+    }
+
+    private bool CanScanSelectedSource()
+    {
+        return !IsBusy
+            && SelectedMediaRoot?.AvailabilityStatus == MediaRootAvailabilityStatus.Accessible;
+    }
+
+    private async Task RefreshScanHistoryCoreAsync(
+        IMediaScannerService scanner,
+        Guid mediaRootId,
+        CancellationToken cancellationToken)
+    {
+        var scans = await scanner.GetRecentScansAsync(
+                mediaRootId,
+                10,
+                cancellationToken)
+            .ConfigureAwait(true);
+        RecentScans = new ObservableCollection<MediaScanDto>(scans);
+    }
+
+    private async Task RefreshScanHistoryCoreAsync(Guid mediaRootId)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var scanner = scope.ServiceProvider.GetRequiredService<IMediaScannerService>();
+        await RefreshScanHistoryCoreAsync(scanner, mediaRootId, CancellationToken.None)
+            .ConfigureAwait(true);
+    }
+
+    private async Task ExecuteScannerAsync(
+        Func<IMediaScannerService, Task> operation,
+        CancellationToken cancellationToken)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        WarningMessage = string.Empty;
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var scanner = scope.ServiceProvider.GetRequiredService<IMediaScannerService>();
+            await operation(scanner).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Operation cancelled.";
+            _logger.LogInformation("M1.3 scan history operation cancelled.");
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = "Unable to load scan history.";
+            WarningMessage = "Scan history could not be loaded. See the application log.";
+            _logger.LogError(exception, "M1.3 scan history operation failed.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private async Task ExecuteAsync(

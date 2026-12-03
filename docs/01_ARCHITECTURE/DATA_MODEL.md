@@ -318,9 +318,9 @@ La désactivation ou l'archivage est préférable à la suppression définitive.
 
 Représentation d'un fichier physique unique dans une racine. Ses attributs comprennent le chemin relatif, le nom, l'extension, la taille, les dates source, les résultats FFprobe, \`AvailabilityStatus\`, \`LastSeenAt\` (dernière observation) et \`LastVerifiedAt\` (dernière vérification fiable de présence ou d'absence).
 
-
-
 \`RelativePath\` préserve le chemin observé pour affichage ; \`NormalizedRelativePath\` est la clé canonique de comparaison et d'unicité décrite à la section 7.
+
+\`SourceLastModifiedAt\` conserve la dernière date de modification observée. \`ConsecutiveMissingScans\` et \`FirstMissingAt\` enregistrent les absences fiables utilisées pour appliquer le seuil avant de passer à \`Missing\`.
 
 
 
@@ -593,6 +593,10 @@ Règles impératives :
 
 
 \`MediaScan\` représente une exécution avec son type, son état, ses horodatages, ses compteurs et son identifiant de corrélation. Ses états sont exactement \`Completed\`, \`Partial\`, \`Cancelled\`, \`Failed\`. \`MediaScanScope\` (nouvelle trace de couverture nécessaire à la réconciliation) conserve pour chaque répertoire concerné son chemin relatif normalisé et le résultat de l'énumération : \`Completed\`, \`Inaccessible\`, \`Failed\`, \`NotReached\`.
+
+Les compteurs de scan distinguent les fichiers vidéo découverts, ajoutés, modifiés, marqués manquants et le nombre d'erreurs. Le scan manuel prend en charge les formats AVI, MP4, MKV, MPEG, MPG, MOV, WMV, FLV, M4V, TS, M2TS, WEBM et VOB. Les liens symboliques et autres points de réanalyse ne sont pas suivis.
+
+La suppression d'une racine dissocie les scans historiques en mettant \`MediaRootId\` à \`null\` ; l'historique reste conservé et consultable.
 
 
 

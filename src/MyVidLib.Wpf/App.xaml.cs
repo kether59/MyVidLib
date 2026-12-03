@@ -66,7 +66,7 @@ public partial class App : System.Windows.Application
             await dbContext.Database.MigrateAsync().ConfigureAwait(true);
 
             var logger = _host.Services.GetRequiredService<ILogger<App>>();
-            logger.LogInformation("MyVidLib starting (M1.2 – media source management).");
+            logger.LogInformation("MyVidLib starting (M1.3 – recursive media scanning).");
 
             var mainWindow = _appScope.ServiceProvider.GetRequiredService<MainWindow>();
             mainWindow.Show();

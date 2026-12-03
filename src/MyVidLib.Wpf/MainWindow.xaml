@@ -58,8 +58,51 @@
                         Command="{Binding RefreshSourcesCommand}"
                         HorizontalAlignment="Left"
                         Width="100"/>
+                <Button DockPanel.Dock="Top"
+                        Content="Scan selected source"
+                        Command="{Binding ScanSelectedSourceCommand}"
+                        HorizontalAlignment="Left"/>
+                <Button DockPanel.Dock="Top"
+                        Content="Cancel scan"
+                        Command="{Binding CancelScanCommand}"
+                        IsEnabled="{Binding IsScanning}"
+                        HorizontalAlignment="Left"/>
+                <Button DockPanel.Dock="Top"
+                        Content="Load scan history"
+                        Command="{Binding RefreshScanHistoryCommand}"
+                        HorizontalAlignment="Left"/>
+                <TextBlock DockPanel.Dock="Top"
+                           Text="{Binding ScanProgressMessage}"
+                           TextWrapping="Wrap"
+                           Margin="0,4,0,4"/>
+                <ListBox DockPanel.Dock="Bottom"
+                         Height="110"
+                         ItemsSource="{Binding RecentScans}"
+                         Background="#252526"
+                         BorderBrush="#3F3F46"
+                         Foreground="#E0E0E0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="2">
+                                <TextBlock Text="{Binding Status}"
+                                           FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding StartedAt}"
+                                           FontSize="11"/>
+                                <TextBlock Text="{Binding FilesAddedCount, StringFormat=Added: {0}}"
+                                           FontSize="11"/>
+                                <TextBlock Text="{Binding FilesChangedCount, StringFormat=Changed: {0}}"
+                                           FontSize="11"/>
+                                <TextBlock Text="{Binding FilesMarkedMissingCount, StringFormat=Missing: {0}}"
+                                           FontSize="11"/>
+                                <TextBlock Text="{Binding ErrorCount, StringFormat=Errors: {0}}"
+                                           FontSize="11"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
                 <ListBox ItemsSource="{Binding MediaRoots}"
                          SelectedItem="{Binding SelectedMediaRoot}"
+                         IsEnabled="{Binding IsBusy, Converter={StaticResource InvertBooleanConverter}}"
                          Margin="0,8,0,0"
                          Background="#252526"
                          BorderBrush="#3F3F46"

@@ -1,7 +1,8 @@
 <Application x:Class="MyVidLib.Wpf.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:MyVidLib.Wpf">
+             xmlns:converters="clr-namespace:MyVidLib.Wpf.Converters">
     <Application.Resources>
+        <converters:InvertBooleanConverter x:Key="InvertBooleanConverter"/>
     </Application.Resources>
 </Application>

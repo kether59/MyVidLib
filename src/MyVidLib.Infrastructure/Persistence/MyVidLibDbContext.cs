@@ -58,6 +58,8 @@ public sealed class MyVidLibDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(MyVidLibDbContext).Assembly);
+
         // Configure MediaWork TPH discriminator (sole fluent config so EF can build the hierarchy).
         modelBuilder.Entity<MediaWork>()
             .ToTable("MediaWorks")

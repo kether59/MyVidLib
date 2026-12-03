@@ -10,7 +10,7 @@ namespace MyVidLib.Domain.Media;
 /// Porte le discriminateur <see cref="WorkType"/> et les colonnes conditionnelles
 /// selon la spécialisation (Movie, Series, Episode).
 /// </summary>
-public class MediaWork
+public abstract class MediaWork
 {
     /// <summary>Identité interne stable de l'œuvre.</summary>
     public Guid Id { get; set; }

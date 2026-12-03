@@ -12,7 +12,11 @@ public class MediaFileAssignmentConfiguration : IEntityTypeConfiguration<MediaFi
 {
     public void Configure(EntityTypeBuilder<MediaFileAssignment> builder)
     {
-        builder.ToTable("MediaFileAssignments");
+        builder.ToTable("MediaFileAssignments", table =>
+        {
+            table.HasTrigger("TR_MediaFileAssignments_NoSeries_Insert");
+            table.HasTrigger("TR_MediaFileAssignments_NoSeries_Update");
+        });
 
         builder.HasKey(e => e.Id);
 

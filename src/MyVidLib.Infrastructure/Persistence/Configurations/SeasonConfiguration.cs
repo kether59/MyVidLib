@@ -1,0 +1,20 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using MyVidLib.Domain.Media;
+
+namespace MyVidLib.Infrastructure.Persistence.Configurations;
+
+public class SeasonConfiguration : IEntityTypeConfiguration<Season>
+{
+    public void Configure(EntityTypeBuilder<Season> builder)
+    {
+        builder.ToTable("Seasons");
+
+        builder.HasKey(e => e.Id);
+
+        builder.HasOne(e => e.Series)
+            .WithMany()
+            .HasForeignKey(e => e.SeriesWorkId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

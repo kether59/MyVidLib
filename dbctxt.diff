@@ -1,0 +1,65 @@
+﻿commit 813a1fb19219dec2d33d7ef20a380b6e55f2d3db
+Author: renny <rennyv59@hotmail.com>
+Date:   Wed Dec 2 06:40:47 2026 +0100
+
+    M1.1 code corrections
+
+diff --git a/src/MyVidLib.Infrastructure/Persistence/MyVidLibDbContext.cs b/src/MyVidLib.Infrastructure/Persistence/MyVidLibDbContext.cs
+index 371b7be..3636c31 100644
+--- a/src/MyVidLib.Infrastructure/Persistence/MyVidLibDbContext.cs
++++ b/src/MyVidLib.Infrastructure/Persistence/MyVidLibDbContext.cs
+@@ -1,10 +1,12 @@
+ using Microsoft.EntityFrameworkCore;
++using Microsoft.EntityFrameworkCore.Sqlite;
+ using MyVidLib.Domain.Media;
+ 
+ namespace MyVidLib.Infrastructure.Persistence;
+ 
+ /// <summary>
+ /// Contexte EF Core pour la base SQLite MyVidLib.
++/// 
+ /// </summary>
+ public sealed class MyVidLibDbContext : DbContext
+ {
+@@ -56,30 +58,17 @@ public sealed class MyVidLibDbContext : DbContext
+     {
+         base.OnModelCreating(modelBuilder);
+ 
+-        // Apply all entity configurations from this assembly
+-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(MyVidLibDbContext).Assembly);
+-
+-        // Configure TPH for MediaWork
+-        ConfigureMediaWorkTPH(modelBuilder);
+-
+-        // Configure composite keys and complex relationships
+-        ConfigureCompositeKeys(modelBuilder);
+-    }
+-
+-    private static void ConfigureMediaWorkTPH(ModelBuilder modelBuilder)
+-    {
+-        modelBuilder.Entity<MediaWork>(entity =>
++        // Configure MediaWork TPH discriminator (sole fluent config so EF can build the hierarchy).
++        modelBuilder.Entity<MediaWork>()
++            .ToTable("MediaWorks")
++            .HasDiscriminator<WorkType>("WorkType")
++            .HasValue<Movie>(WorkType.Movie)
++            .HasValue<Series>(WorkType.Series)
++            .HasValue<Episode>(WorkType.Episode);
++        // ApplicationSettings key
++        modelBuilder.Entity<ApplicationSettings>(entity =>
+         {
+-            entity.HasDiscriminator<WorkType>(m => m.WorkType)
+-                .HasValue<MediaWork>(WorkType.Movie)
+-                .HasValue<MediaWork>(WorkType.Series)
+-                .HasValue<MediaWork>(WorkType.Episode);
++            entity.HasKey(e => e.Key);
+         });
+     }
+-
+-    private static void ConfigureCompositeKeys(ModelBuilder modelBuilder)
+-    {
+-        // Episode has composite FK to Season: (SeriesWorkId, SeasonId) -> (Season.SeriesWorkId, Season.Id)
+-        // This is configured in SeasonConfiguration
+-    }
+ }
+\ No newline at end of file

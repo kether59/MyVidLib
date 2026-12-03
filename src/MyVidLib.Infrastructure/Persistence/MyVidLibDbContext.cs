@@ -60,13 +60,14 @@ public sealed class MyVidLibDbContext : DbContext
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MyVidLibDbContext).Assembly);
 
-        // Configure MediaWork TPH discriminator (sole fluent config so EF can build the hierarchy).
-        modelBuilder.Entity<MediaWork>()
-            .ToTable("MediaWorks")
-            .HasDiscriminator<WorkType>("WorkType")
-            .HasValue<Movie>(WorkType.Movie)
-            .HasValue<Series>(WorkType.Series)
-            .HasValue<Episode>(WorkType.Episode);
+        // Configure MediaWork TPH discriminator.
+        modelBuilder.Entity<MediaWork>(entity =>
+        {
+            entity.HasDiscriminator<WorkType>(m => m.WorkType)
+                .HasValue<Movie>(WorkType.Movie)
+                .HasValue<Series>(WorkType.Series)
+                .HasValue<Episode>(WorkType.Episode);
+        });
         // ApplicationSettings key
         modelBuilder.Entity<ApplicationSettings>(entity =>
         {

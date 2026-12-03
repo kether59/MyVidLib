@@ -812,7 +812,10 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SeriesWorkId");
 
-                    b.ToTable("Seasons", (string)null);
+                    b.ToTable("Seasons", null, t =>
+                        {
+                            t.HasTrigger("TR_Seasons_SeriesOwner_Update");
+                        });
                 });
 
             modelBuilder.Entity("MyVidLib.Domain.Media.SeasonExternalId", b =>

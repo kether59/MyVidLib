@@ -121,6 +121,45 @@ public class PersistenceModelTests
         await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
     }
 
+    [Fact]
+    public async Task SeasonOwnerUpdate_RejectsIncompatibleEpisodesAndAllowsValidChanges()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = CreateContext(connection);
+
+        await context.Database.MigrateAsync();
+        var data = await SeedWorksAndFiles(context);
+        var otherSeries = CreateSeries(DateTime.UtcNow);
+        var emptySeason = new Season
+        {
+            Id = Guid.NewGuid(),
+            SeriesWorkId = data.Series.Id,
+            Series = data.Series,
+            SeasonKind = SeasonKind.Normal,
+            SeasonNumber = 2,
+            SortOrder = 2,
+            Title = "Season 2",
+            CreatedAt = DateTime.UtcNow
+        };
+        context.AddRange(otherSeries, emptySeason);
+        await context.SaveChangesAsync();
+
+        await UpdateSeasonOwner(connection, emptySeason.Id, otherSeries.Id);
+        Assert.Equal(otherSeries.Id, await ReadSeasonOwner(connection, emptySeason.Id));
+
+        await UpdateSeasonOwner(connection, data.Season.Id, data.Series.Id);
+        Assert.Equal(data.Series.Id, await ReadSeasonOwner(connection, data.Season.Id));
+
+        var exception = await Assert.ThrowsAsync<SqliteException>(
+            () => UpdateSeasonOwner(connection, data.Season.Id, otherSeries.Id));
+        Assert.Contains(
+            "Season cannot be reassigned while episodes belong to another series",
+            exception.Message,
+            StringComparison.Ordinal);
+        Assert.Equal(data.Series.Id, await ReadSeasonOwner(connection, data.Season.Id));
+    }
+
     private static MyVidLibDbContext CreateContext(SqliteConnection connection)
     {
         var options = new DbContextOptionsBuilder<MyVidLibDbContext>()
@@ -231,6 +270,7 @@ public class PersistenceModelTests
             "TR_MediaWorks_Episode_SeasonRequired_Update",
             "TR_MediaWorks_Episode_SeasonSeries_Insert",
             "TR_MediaWorks_Episode_SeasonSeries_Update",
+            "TR_Seasons_SeriesOwner_Update",
             "TR_MediaWorks_NoSeriesAssignment_Update",
             "TR_MediaFileAssignments_NoSeries_Insert",
             "TR_MediaFileAssignments_NoSeries_Update"
@@ -250,6 +290,31 @@ public class PersistenceModelTests
             Assert.Contains(trigger, triggers.Keys);
             Assert.Contains("CREATE TRIGGER", triggers[trigger], StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    private static async Task UpdateSeasonOwner(
+        SqliteConnection connection,
+        Guid seasonId,
+        Guid seriesId)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            UPDATE "Seasons"
+            SET "SeriesWorkId" = $seriesId
+            WHERE "Id" = $seasonId;
+            """;
+        command.Parameters.AddWithValue("$seriesId", seriesId);
+        command.Parameters.AddWithValue("$seasonId", seasonId);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
+    private static async Task<Guid> ReadSeasonOwner(SqliteConnection connection, Guid seasonId)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT \"SeriesWorkId\" FROM \"Seasons\" WHERE \"Id\" = $seasonId;";
+        command.Parameters.AddWithValue("$seasonId", seasonId);
+        return Guid.Parse((string)(await command.ExecuteScalarAsync())!);
     }
 
     private static async Task AssertAllModelTablesCreated(

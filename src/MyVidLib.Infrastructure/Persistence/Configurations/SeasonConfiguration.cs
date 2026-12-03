@@ -8,7 +8,10 @@ public class SeasonConfiguration : IEntityTypeConfiguration<Season>
 {
     public void Configure(EntityTypeBuilder<Season> builder)
     {
-        builder.ToTable("Seasons");
+        builder.ToTable("Seasons", table =>
+        {
+            table.HasTrigger("TR_Seasons_SeriesOwner_Update");
+        });
 
         builder.HasKey(e => e.Id);
 

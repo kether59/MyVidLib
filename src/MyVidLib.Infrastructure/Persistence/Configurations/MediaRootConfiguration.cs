@@ -19,11 +19,21 @@ public class MediaRootConfiguration : IEntityTypeConfiguration<MediaRoot>
             .IsRequired()
             .HasMaxLength(200);
 
+        builder.Property(e => e.NormalizedAbsolutePath)
+            .IsRequired()
+            .HasMaxLength(32767);
+
+        builder.Ignore(e => e.AvailabilityDiagnostic);
+
         builder.HasIndex(e => e.AvailabilityStatus)
             .HasDatabaseName("IX_MediaRoots_AvailabilityStatus");
 
         builder.HasIndex(e => e.AbsolutePath)
             .HasDatabaseName("UQ_MediaRoots_AbsolutePath")
+            .IsUnique();
+
+        builder.HasIndex(e => e.NormalizedAbsolutePath)
+            .HasDatabaseName("UQ_MediaRoots_NormalizedAbsolutePath")
             .IsUnique();
     }
 }

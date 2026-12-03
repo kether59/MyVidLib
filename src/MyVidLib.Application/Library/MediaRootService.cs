@@ -1,3 +1,4 @@
+using System.Text;
 using MyVidLib.Domain.Media;
 
 namespace MyVidLib.Application.Library;
@@ -36,7 +37,7 @@ public sealed class MediaRootService
         await EnsureUniquePathAsync(normalizedPath, pathCaseMode, null, cancellationToken)
             .ConfigureAwait(false);
 
-        var status = await _pathService
+        var probe = await _pathService
             .CheckAvailabilityAsync(normalizedPath, cancellationToken)
             .ConfigureAwait(false);
         var now = DateTime.UtcNow;
@@ -45,7 +46,9 @@ public sealed class MediaRootService
             Id = Guid.NewGuid(),
             Name = name.Trim(),
             AbsolutePath = normalizedPath,
-            AvailabilityStatus = status,
+            NormalizedAbsolutePath = NormalizeForComparison(normalizedPath, pathCaseMode),
+            AvailabilityStatus = probe.Status,
+            AvailabilityDiagnostic = probe.Diagnostic,
             PathCaseMode = pathCaseMode,
             CreatedAt = now,
             ModifiedAt = now
@@ -72,13 +75,16 @@ public sealed class MediaRootService
         await EnsureUniquePathAsync(normalizedPath, pathCaseMode, id, cancellationToken)
             .ConfigureAwait(false);
 
-        var status = await _pathService
+        var probe = await _pathService
             .CheckAvailabilityAsync(normalizedPath, cancellationToken)
             .ConfigureAwait(false);
         mediaRoot.Name = name.Trim();
         mediaRoot.AbsolutePath = normalizedPath;
+        mediaRoot.NormalizedAbsolutePath =
+            NormalizeForComparison(normalizedPath, pathCaseMode);
         mediaRoot.PathCaseMode = pathCaseMode;
-        mediaRoot.AvailabilityStatus = status;
+        mediaRoot.AvailabilityStatus = probe.Status;
+        mediaRoot.AvailabilityDiagnostic = probe.Diagnostic;
         mediaRoot.ModifiedAt = DateTime.UtcNow;
 
         await _repository.UpdateAsync(mediaRoot, cancellationToken).ConfigureAwait(false);
@@ -96,12 +102,15 @@ public sealed class MediaRootService
         if (!isEnabled)
         {
             mediaRoot.AvailabilityStatus = MediaRootAvailabilityStatus.Disabled;
+            mediaRoot.AvailabilityDiagnostic = MediaRootAvailabilityDiagnostic.NotChecked;
         }
         else
         {
-            mediaRoot.AvailabilityStatus = await _pathService
+            var probe = await _pathService
                 .CheckAvailabilityAsync(mediaRoot.AbsolutePath, cancellationToken)
                 .ConfigureAwait(false);
+            mediaRoot.AvailabilityStatus = probe.Status;
+            mediaRoot.AvailabilityDiagnostic = probe.Diagnostic;
         }
 
         mediaRoot.ModifiedAt = DateTime.UtcNow;
@@ -121,9 +130,11 @@ public sealed class MediaRootService
             return ToDto(mediaRoot);
         }
 
-        mediaRoot.AvailabilityStatus = await _pathService
+        var probe = await _pathService
             .CheckAvailabilityAsync(mediaRoot.AbsolutePath, cancellationToken)
             .ConfigureAwait(false);
+        mediaRoot.AvailabilityStatus = probe.Status;
+        mediaRoot.AvailabilityDiagnostic = probe.Diagnostic;
         mediaRoot.ModifiedAt = DateTime.UtcNow;
         await _repository.UpdateAsync(mediaRoot, cancellationToken).ConfigureAwait(false);
         return ToDto(mediaRoot);
@@ -151,14 +162,15 @@ public sealed class MediaRootService
             }
 
             var duplicate = pathCaseMode == PathCaseMode.Insensitive
-                ? string.Equals(
-                    normalizedPath,
-                    mediaRoot.AbsolutePath,
-                    StringComparison.OrdinalIgnoreCase)
-                : string.Equals(
-                    normalizedPath,
-                    mediaRoot.AbsolutePath,
-                    StringComparison.Ordinal);
+                && mediaRoot.PathCaseMode == PathCaseMode.Insensitive
+                    ? string.Equals(
+                        normalizedPath,
+                        mediaRoot.AbsolutePath,
+                        StringComparison.OrdinalIgnoreCase)
+                    : string.Equals(
+                        normalizedPath,
+                        mediaRoot.AbsolutePath,
+                        StringComparison.Ordinal);
 
             if (duplicate)
             {
@@ -182,12 +194,23 @@ public sealed class MediaRootService
         }
     }
 
+    private static string NormalizeForComparison(
+        string absolutePath,
+        PathCaseMode pathCaseMode)
+    {
+        var normalized = absolutePath.Normalize(NormalizationForm.FormC);
+        return pathCaseMode == PathCaseMode.Insensitive
+            ? normalized.ToUpperInvariant()
+            : normalized;
+    }
+
     private static MediaRootDto ToDto(MediaRoot mediaRoot) => new(
         mediaRoot.Id,
         mediaRoot.Name,
         mediaRoot.AbsolutePath,
         mediaRoot.AvailabilityStatus,
         mediaRoot.PathCaseMode,
+        mediaRoot.AvailabilityDiagnostic,
         mediaRoot.CreatedAt,
         mediaRoot.ModifiedAt);
 }

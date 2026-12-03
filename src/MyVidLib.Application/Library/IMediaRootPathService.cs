@@ -8,7 +8,7 @@ public interface IMediaRootPathService
         string absolutePath,
         CancellationToken cancellationToken);
 
-    Task<MediaRootAvailabilityStatus> CheckAvailabilityAsync(
+    Task<MediaRootAvailabilityProbe> CheckAvailabilityAsync(
         string absolutePath,
         CancellationToken cancellationToken);
 }

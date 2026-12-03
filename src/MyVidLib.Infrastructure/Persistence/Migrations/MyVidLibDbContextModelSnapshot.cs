@@ -384,6 +384,11 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("NormalizedAbsolutePath")
+                        .IsRequired()
+                        .HasMaxLength(32767)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("PathCaseMode")
                         .HasColumnType("INTEGER");
 
@@ -395,6 +400,10 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AvailabilityStatus")
                         .HasDatabaseName("IX_MediaRoots_AvailabilityStatus");
+
+                    b.HasIndex("NormalizedAbsolutePath")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_MediaRoots_NormalizedAbsolutePath");
 
                     b.ToTable("MediaRoots", (string)null);
                 });

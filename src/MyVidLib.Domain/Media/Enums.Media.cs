@@ -52,6 +52,16 @@ public enum MediaRootAvailabilityStatus
     Unknown,
 }
 
+public enum MediaRootAvailabilityDiagnostic
+{
+    NotChecked,
+    PathMissing,
+    RemovableUnavailable,
+    NetworkUnavailable,
+    AccessDenied,
+    Unknown
+}
+
 /// <summary>
 /// Statut de disponibilité d'un fichier média.
 /// </summary>

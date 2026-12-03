@@ -13,6 +13,12 @@ public class MediaRoot
     /// <summary>Chemin physique absolu configuré.</summary>
     public string AbsolutePath { get; set; } = string.Empty;
 
+    /// <summary>Clé normalisée persistée pour protéger les créations concurrentes.</summary>
+    public string NormalizedAbsolutePath { get; set; } = string.Empty;
+
+    /// <summary>Dernier diagnostic de disponibilité, sans persistance.</summary>
+    public MediaRootAvailabilityDiagnostic AvailabilityDiagnostic { get; set; }
+
     /// <summary>Statut de disponibilité actuel.</summary>
     public MediaRootAvailabilityStatus AvailabilityStatus { get; set; }
 

@@ -42,7 +42,7 @@
 ## Tests effectués
 
 - Commandes : `dotnet build MyVidLib.sln --no-restore`, puis les trois suites de tests.
-- Résultats : build réussi avec 0 erreur; Domain 1/1, Application 7/7, Infrastructure 18/18.
+- Résultats : build réussi avec 0 erreur; Domain 1/1, Application 12/12, Infrastructure 22/22.
 - Erreurs restantes : aucune erreur M1.2. Des avertissements NuGet de vulnérabilité restent ouverts sur les dépendances SQLite/Cryptography existantes.
 
 ## Problèmes connus

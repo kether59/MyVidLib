@@ -8,6 +8,11 @@ public sealed record MediaRootDto(
     string AbsolutePath,
     MediaRootAvailabilityStatus AvailabilityStatus,
     PathCaseMode PathCaseMode,
+    MediaRootAvailabilityDiagnostic AvailabilityDiagnostic,
     DateTime CreatedAt,
     DateTime? ModifiedAt);
+
+public sealed record MediaRootAvailabilityProbe(
+    MediaRootAvailabilityStatus Status,
+    MediaRootAvailabilityDiagnostic Diagnostic);
 

@@ -10,6 +10,29 @@ namespace MyVidLib.Infrastructure.Scanning;
 public sealed partial class MediaRootPathService : IMediaRootPathService
 {
     private static readonly char[] Separators = ['\\', '/'];
+    private readonly TimeSpan _availabilityTimeout;
+    private readonly Func<string, CancellationToken, MediaRootAvailabilityProbe> _availabilityProbe;
+
+    public MediaRootPathService()
+        : this(TimeSpan.FromSeconds(5), ProbeAvailabilityCore)
+    {
+    }
+
+    public MediaRootPathService(
+        TimeSpan availabilityTimeout,
+        Func<string, CancellationToken, MediaRootAvailabilityProbe> availabilityProbe)
+    {
+        if (availabilityTimeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(availabilityTimeout),
+                "The availability timeout must be positive.");
+        }
+
+        _availabilityTimeout = availabilityTimeout;
+        _availabilityProbe = availabilityProbe
+            ?? throw new ArgumentNullException(nameof(availabilityProbe));
+    }
 
     [GeneratedRegex(
         @"^[A-Za-z]:\\$|^[A-Za-z]:\\.*",
@@ -114,7 +137,57 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         return Task.FromResult(canonical);
     }
 
-    public Task<MediaRootAvailabilityStatus> CheckAvailabilityAsync(
+    public async Task<MediaRootAvailabilityProbe> CheckAvailabilityAsync(
+        string absolutePath,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var probeTask = Task.Run(
+            () => _availabilityProbe(absolutePath, cancellationToken),
+            CancellationToken.None);
+
+        try
+        {
+            return await probeTask
+                .WaitAsync(_availabilityTimeout, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (TimeoutException)
+        {
+            return GetTimeoutProbe(absolutePath);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Inaccessible,
+                MediaRootAvailabilityDiagnostic.AccessDenied);
+        }
+        catch (IOException) when (absolutePath.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Inaccessible,
+                MediaRootAvailabilityDiagnostic.NetworkUnavailable);
+        }
+        catch (IOException)
+        {
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Inaccessible,
+                MediaRootAvailabilityDiagnostic.RemovableUnavailable);
+        }
+        catch (Exception)
+        {
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Unknown,
+                MediaRootAvailabilityDiagnostic.Unknown);
+        }
+    }
+
+    private static MediaRootAvailabilityProbe ProbeAvailabilityCore(
         string absolutePath,
         CancellationToken cancellationToken)
     {
@@ -124,30 +197,87 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         {
             if (!Directory.Exists(absolutePath))
             {
-                return Task.FromResult(MediaRootAvailabilityStatus.Inaccessible);
+                return GetUnavailableProbe(absolutePath);
             }
 
             Directory.EnumerateFileSystemEntries(absolutePath)
                 .Take(1)
                 .ToArray();
-            return Task.FromResult(MediaRootAvailabilityStatus.Accessible);
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Accessible,
+                MediaRootAvailabilityDiagnostic.NotChecked);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (UnauthorizedAccessException)
         {
-            return Task.FromResult(MediaRootAvailabilityStatus.Inaccessible);
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Inaccessible,
+                MediaRootAvailabilityDiagnostic.AccessDenied);
+        }
+        catch (IOException) when (absolutePath.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Inaccessible,
+                MediaRootAvailabilityDiagnostic.NetworkUnavailable);
         }
         catch (IOException)
         {
-            return Task.FromResult(MediaRootAvailabilityStatus.Inaccessible);
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Inaccessible,
+                MediaRootAvailabilityDiagnostic.RemovableUnavailable);
         }
         catch (Exception)
         {
-            return Task.FromResult(MediaRootAvailabilityStatus.Unknown);
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Unknown,
+                MediaRootAvailabilityDiagnostic.Unknown);
         }
-        finally
+    }
+
+    private static MediaRootAvailabilityProbe GetUnavailableProbe(string absolutePath)
+    {
+        if (absolutePath.StartsWith(@"\\", StringComparison.Ordinal))
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            return new MediaRootAvailabilityProbe(
+                MediaRootAvailabilityStatus.Inaccessible,
+                MediaRootAvailabilityDiagnostic.NetworkUnavailable);
         }
+
+        try
+        {
+            var root = Path.GetPathRoot(absolutePath);
+            if (!string.IsNullOrEmpty(root))
+            {
+                var drive = new DriveInfo(root);
+                if (drive.DriveType == DriveType.Removable)
+                {
+                    return new MediaRootAvailabilityProbe(
+                        MediaRootAvailabilityStatus.Inaccessible,
+                        MediaRootAvailabilityDiagnostic.RemovableUnavailable);
+                }
+            }
+        }
+        catch
+        {
+            // Unknown is safer than claiming a reliable absence.
+        }
+
+        return new MediaRootAvailabilityProbe(
+            MediaRootAvailabilityStatus.Inaccessible,
+            MediaRootAvailabilityDiagnostic.PathMissing);
+    }
+
+    private static MediaRootAvailabilityProbe GetTimeoutProbe(string absolutePath)
+    {
+        var diagnostic = absolutePath.StartsWith(@"\\", StringComparison.Ordinal)
+            ? MediaRootAvailabilityDiagnostic.NetworkUnavailable
+            : MediaRootAvailabilityDiagnostic.Unknown;
+        return new MediaRootAvailabilityProbe(
+            MediaRootAvailabilityStatus.Inaccessible,
+            diagnostic);
     }
 
     private static string RebuildCanonicalPath(

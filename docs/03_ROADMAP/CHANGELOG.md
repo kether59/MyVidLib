@@ -11,3 +11,5 @@ Format proposé : une ligne par modification validée, avec date, milestone/miss
 - Ajout de la persistance EF Core/SQLite et correction de l'index sur `AvailabilityStatus`.
 - Le retrait dissocie les `MediaFile` de leur racine avec une clé étrangère nullable `SET NULL`; aucune donnée média ou fichier physique n'est supprimé.
 - Ajout de l'interface WPF de gestion des sources et de tests Application/Infrastructure ciblés.
+- Correction post-audit : vérification hors thread UI avec timeout de 5 secondes, annulation propagée et diagnostics de disponibilité.
+- Ajout d'une clé normalisée persistante et d'un index unique SQLite pour sécuriser les créations concurrentes.

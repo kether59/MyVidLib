@@ -158,6 +158,79 @@ public class MediaRootServiceTests
         Assert.Empty(repository.MediaRoots);
     }
 
+    [Theory]
+    [InlineData(PathCaseMode.Insensitive, PathCaseMode.Insensitive, true)]
+    [InlineData(PathCaseMode.Sensitive, PathCaseMode.Sensitive, false)]
+    [InlineData(PathCaseMode.Insensitive, PathCaseMode.Sensitive, false)]
+    [InlineData(PathCaseMode.Sensitive, PathCaseMode.Insensitive, false)]
+    public async Task AddAsync_AppliesEffectiveCaseModeForExistingSources(
+        PathCaseMode existingMode,
+        PathCaseMode newMode,
+        bool shouldReject)
+    {
+        var repository = new InMemoryMediaRootRepository();
+        repository.MediaRoots.Add(new MediaRoot
+        {
+            Id = Guid.NewGuid(),
+            Name = "Existing",
+            AbsolutePath = @"C:\MEDIA",
+            NormalizedAbsolutePath = existingMode == PathCaseMode.Insensitive
+                ? @"C:\MEDIA"
+                : @"C:\MEDIA",
+            AvailabilityStatus = MediaRootAvailabilityStatus.Accessible,
+            PathCaseMode = existingMode,
+            CreatedAt = DateTime.UtcNow
+        });
+        var service = new MediaRootService(
+            repository,
+            new StubMediaRootPathService { NormalizedPath = @"C:\media" });
+
+        if (shouldReject)
+        {
+            await Assert.ThrowsAsync<MediaRootDuplicateException>(
+                () => service.AddAsync(
+                    "New",
+                    @"C:\media",
+                    newMode,
+                    CancellationToken.None));
+        }
+        else
+        {
+            var result = await service.AddAsync(
+                "New",
+                @"C:\media",
+                newMode,
+                CancellationToken.None);
+            Assert.Equal(@"C:\media", result.AbsolutePath);
+        }
+    }
+
+    [Fact]
+    public async Task AddAsync_RejectsStrictlyIdenticalSensitivePath()
+    {
+        var repository = new InMemoryMediaRootRepository();
+        repository.MediaRoots.Add(new MediaRoot
+        {
+            Id = Guid.NewGuid(),
+            Name = "Existing",
+            AbsolutePath = @"C:\Media",
+            NormalizedAbsolutePath = @"C:\Media",
+            AvailabilityStatus = MediaRootAvailabilityStatus.Accessible,
+            PathCaseMode = PathCaseMode.Sensitive,
+            CreatedAt = DateTime.UtcNow
+        });
+        var service = new MediaRootService(
+            repository,
+            new StubMediaRootPathService { NormalizedPath = @"C:\Media" });
+
+        await Assert.ThrowsAsync<MediaRootDuplicateException>(
+            () => service.AddAsync(
+                "New",
+                @"C:\Media",
+                PathCaseMode.Sensitive,
+                CancellationToken.None));
+    }
+
     private sealed class InMemoryMediaRootRepository : IMediaRootRepository
     {
         public List<MediaRoot> MediaRoots { get; } = [];
@@ -219,11 +292,13 @@ public class MediaRootServiceTests
             return Task.FromResult(NormalizedPath);
         }
 
-        public Task<MediaRootAvailabilityStatus> CheckAvailabilityAsync(
+        public Task<MediaRootAvailabilityProbe> CheckAvailabilityAsync(
             string absolutePath,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult(AvailabilityStatus);
+            return Task.FromResult(new MediaRootAvailabilityProbe(
+                AvailabilityStatus,
+                MediaRootAvailabilityDiagnostic.NotChecked));
         }
     }
 }

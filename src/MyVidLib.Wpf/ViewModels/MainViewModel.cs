@@ -208,7 +208,9 @@ public partial class MainViewModel : ObservableObject
                 .ConfigureAwait(true);
             await RefreshSourcesCoreAsync(cancellationToken).ConfigureAwait(true);
             SelectedMediaRoot = MediaRoots.FirstOrDefault(root => root.Id == dto.Id);
-            StatusMessage = $"Availability: {dto.AvailabilityStatus}.";
+            StatusMessage =
+                $"Availability: {dto.AvailabilityStatus}. "
+                + $"Diagnostic: {dto.AvailabilityDiagnostic}.";
         }, cancellationToken).ConfigureAwait(false);
     }
 

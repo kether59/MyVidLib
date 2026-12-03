@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using MyVidLib.Application.Library;
 using MyVidLib.Domain.Media;
 using MyVidLib.Infrastructure.Persistence;
 using MyVidLib.Infrastructure.Scanning;
@@ -55,12 +56,65 @@ public class MediaRootManagementTests
                 temporaryDirectory,
                 CancellationToken.None);
 
-            Assert.Equal(MediaRootAvailabilityStatus.Accessible, status);
+            Assert.Equal(MediaRootAvailabilityStatus.Accessible, status.Status);
         }
         finally
         {
             Directory.Delete(temporaryDirectory);
         }
+    }
+
+    [Fact]
+    public async Task PathService_SlowProbeTimesOutAndReturnsDiagnostic()
+    {
+        var service = new MediaRootPathService(
+            TimeSpan.FromMilliseconds(20),
+            (_, _) =>
+            {
+                Thread.Sleep(150);
+                return new MediaRootAvailabilityProbe(
+                    MediaRootAvailabilityStatus.Accessible,
+                    MediaRootAvailabilityDiagnostic.NotChecked);
+            });
+
+        var probe = await service.CheckAvailabilityAsync(
+            @"\\server\share",
+            CancellationToken.None);
+
+        Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, probe.Status);
+        Assert.Equal(
+            MediaRootAvailabilityDiagnostic.NetworkUnavailable,
+            probe.Diagnostic);
+    }
+
+    [Fact]
+    public async Task PathService_CancellationIsObservedBeforeStartingProbe()
+    {
+        var service = new MediaRootPathService();
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => service.CheckAvailabilityAsync(
+                @"C:\Media",
+                source.Token));
+    }
+
+    [Fact]
+    public async Task PathService_NetworkIOExceptionReturnsNetworkDiagnostic()
+    {
+        var service = new MediaRootPathService(
+            TimeSpan.FromSeconds(1),
+            (_, _) => throw new IOException("Network unavailable"));
+
+        var probe = await service.CheckAvailabilityAsync(
+            @"\\server\share",
+            CancellationToken.None);
+
+        Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, probe.Status);
+        Assert.Equal(
+            MediaRootAvailabilityDiagnostic.NetworkUnavailable,
+            probe.Diagnostic);
     }
 
     [Fact]
@@ -121,16 +175,56 @@ public class MediaRootManagementTests
         Assert.NotNull(entity);
         Assert.False(entity.FindProperty(nameof(MediaRoot.Name))!.IsNullable);
         Assert.True(entity.FindProperty(nameof(MediaRoot.Name))!.GetMaxLength() == 200);
+        Assert.False(entity.FindProperty(nameof(MediaRoot.NormalizedAbsolutePath))!.IsNullable);
 
         Assert.Contains(entity.GetIndexes(), index =>
             index.GetDatabaseName() == "IX_MediaRoots_AvailabilityStatus"
             && !index.IsUnique);
+        Assert.Contains(entity.GetIndexes(), index =>
+            index.GetDatabaseName() == "UQ_MediaRoots_NormalizedAbsolutePath"
+            && index.IsUnique);
 
         var mediaFile = context.Model.FindEntityType(typeof(MediaFile))!;
         Assert.True(mediaFile.FindProperty(nameof(MediaFile.MediaRootId))!.IsNullable);
         var foreignKey = Assert.Single(mediaFile.GetForeignKeys(), key =>
             key.PrincipalEntityType.ClrType == typeof(MediaRoot));
         Assert.Equal(DeleteBehavior.SetNull, foreignKey.DeleteBehavior);
+    }
+
+    [Fact]
+    public async Task Model_ProtectsNormalizedAbsolutePathAgainstConcurrentCreation()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var now = DateTime.UtcNow;
+
+        context.MediaRoots.Add(new MediaRoot
+        {
+            Id = Guid.NewGuid(),
+            Name = "First",
+            AbsolutePath = @"C:\Media",
+            NormalizedAbsolutePath = @"C:\MEDIA",
+            AvailabilityStatus = MediaRootAvailabilityStatus.Accessible,
+            PathCaseMode = PathCaseMode.Insensitive,
+            CreatedAt = now
+        });
+        await context.SaveChangesAsync();
+
+        context.MediaRoots.Add(new MediaRoot
+        {
+            Id = Guid.NewGuid(),
+            Name = "Second",
+            AbsolutePath = @"c:\media",
+            NormalizedAbsolutePath = @"C:\MEDIA",
+            AvailabilityStatus = MediaRootAvailabilityStatus.Accessible,
+            PathCaseMode = PathCaseMode.Insensitive,
+            CreatedAt = now
+        });
+
+        await Assert.ThrowsAsync<DbUpdateException>(
+            () => context.SaveChangesAsync());
     }
 
     [Fact]

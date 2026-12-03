@@ -12,7 +12,7 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
 {
     private static readonly char[] Separators = ['\\', '/'];
     private static readonly SemaphoreSlim ProbeSlots = new(4, 4);
-    private static readonly ConcurrentDictionary<string, byte> ActiveProbes = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, object> ActiveProbes = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, DateTimeOffset> ProbeCooldowns =
         new(StringComparer.Ordinal);
     private readonly TimeSpan _availabilityTimeout;
@@ -175,7 +175,8 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
             ProbeCooldowns.TryRemove(key, out _);
         }
 
-        if (!ActiveProbes.TryAdd(key, 0))
+        var probeIdentity = new object();
+        if (!ActiveProbes.TryAdd(key, probeIdentity))
         {
             return GetBusyProbe(absolutePath);
         }
@@ -185,6 +186,7 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
             await ProbeSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 return _availabilityProbe(absolutePath, cancellationToken);
             }
             finally
@@ -195,7 +197,8 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         _ = probeTask.ContinueWith(
             probeCompletedTask =>
             {
-                ActiveProbes.TryRemove(key, out byte removedValue);
+                ((ICollection<KeyValuePair<string, object>>)ActiveProbes)
+                    .Remove(new KeyValuePair<string, object>(key, probeIdentity));
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
@@ -207,13 +210,11 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
                 .WaitAsync(_availabilityTimeout, cancellationToken)
                 .ConfigureAwait(false);
             ProbeCooldowns.TryRemove(key, out _);
-            ActiveProbes.TryRemove(key, out _);
             return result;
         }
         catch (OperationCanceledException)
         {
             ProbeCooldowns.TryRemove(key, out _);
-            ActiveProbes.TryRemove(key, out _);
             throw;
         }
         catch (TimeoutException)
@@ -224,7 +225,6 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         catch (UnauthorizedAccessException)
         {
             ProbeCooldowns.TryRemove(key, out _);
-            ActiveProbes.TryRemove(key, out _);
             return new MediaRootAvailabilityProbe(
                 MediaRootAvailabilityStatus.Inaccessible,
                 MediaRootAvailabilityDiagnostic.AccessDenied);
@@ -232,7 +232,6 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         catch (IOException) when (absolutePath.StartsWith(@"\\", StringComparison.Ordinal))
         {
             ProbeCooldowns.TryRemove(key, out _);
-            ActiveProbes.TryRemove(key, out _);
             return new MediaRootAvailabilityProbe(
                 MediaRootAvailabilityStatus.Inaccessible,
                 MediaRootAvailabilityDiagnostic.NetworkUnavailable);
@@ -240,7 +239,6 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         catch (IOException)
         {
             ProbeCooldowns.TryRemove(key, out _);
-            ActiveProbes.TryRemove(key, out _);
             return new MediaRootAvailabilityProbe(
                 MediaRootAvailabilityStatus.Inaccessible,
                 MediaRootAvailabilityDiagnostic.RemovableUnavailable);
@@ -248,7 +246,6 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         catch (Exception)
         {
             ProbeCooldowns.TryRemove(key, out _);
-            ActiveProbes.TryRemove(key, out _);
             return new MediaRootAvailabilityProbe(
                 MediaRootAvailabilityStatus.Unknown,
                 MediaRootAvailabilityDiagnostic.Unknown);

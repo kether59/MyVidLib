@@ -115,6 +115,134 @@ public class MediaRootManagementTests
     }
 
     [Fact]
+    public async Task PathService_CancelledWaitKeepsProbeKeyUntilBlockedProbeCompletes()
+    {
+        var probeCalls = 0;
+        var firstProbeEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstProbeFinished = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondProbeEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseFirstProbe = new ManualResetEventSlim();
+        var key = $@"\\server\cancelled-{Guid.NewGuid():N}";
+        var service = new MediaRootPathService(
+            TimeSpan.FromSeconds(10),
+            (_, _) =>
+            {
+                var call = Interlocked.Increment(ref probeCalls);
+                if (call == 1)
+                {
+                    firstProbeEntered.TrySetResult(true);
+                    releaseFirstProbe.Wait();
+                    firstProbeFinished.TrySetResult(true);
+                }
+                else
+                {
+                    Assert.True(firstProbeFinished.Task.IsCompleted);
+                    secondProbeEntered.TrySetResult(true);
+                }
+
+                return new MediaRootAvailabilityProbe(
+                    MediaRootAvailabilityStatus.Accessible,
+                    MediaRootAvailabilityDiagnostic.NotChecked);
+            });
+
+        using var cancellation = new CancellationTokenSource();
+        var firstRequest = service.CheckAvailabilityAsync(key, cancellation.Token);
+        await firstProbeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstRequest);
+
+        var blockedRequest = await service.CheckAvailabilityAsync(key, CancellationToken.None);
+        Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, blockedRequest.Status);
+        Assert.Equal(1, Volatile.Read(ref probeCalls));
+
+        releaseFirstProbe.Set();
+        await firstProbeFinished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!secondProbeEntered.Task.IsCompleted)
+        {
+            await service.CheckAvailabilityAsync(key, timeout.Token);
+            await Task.Delay(10, timeout.Token);
+        }
+
+        await secondProbeEntered.Task;
+        Assert.Equal(2, Volatile.Read(ref probeCalls));
+    }
+
+    [Fact]
+    public async Task PathService_CancellationWhileWaitingForSlotDoesNotLeakSlot()
+    {
+        const int occupiedSlots = 4;
+        var enteredProbes = 0;
+        var allProbesEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelledWaitProbeCalls = 0;
+        using var releaseProbes = new ManualResetEventSlim();
+        var service = new MediaRootPathService(
+            TimeSpan.FromSeconds(10),
+            (path, _) =>
+            {
+                if (path.EndsWith(@"\waiting", StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref cancelledWaitProbeCalls);
+                    return new MediaRootAvailabilityProbe(
+                        MediaRootAvailabilityStatus.Accessible,
+                        MediaRootAvailabilityDiagnostic.NotChecked);
+                }
+
+                if (Interlocked.Increment(ref enteredProbes) == occupiedSlots)
+                {
+                    allProbesEntered.TrySetResult(true);
+                }
+                releaseProbes.Wait();
+                return new MediaRootAvailabilityProbe(
+                    MediaRootAvailabilityStatus.Accessible,
+                    MediaRootAvailabilityDiagnostic.NotChecked);
+            });
+        var root = $@"\\server\slots-{Guid.NewGuid():N}";
+        var occupiedRequests = Enumerable.Range(0, occupiedSlots)
+            .Select(index => service.CheckAvailabilityAsync(
+                $@"{root}\{index}",
+                CancellationToken.None))
+            .ToArray();
+
+        await allProbesEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        using var cancellation = new CancellationTokenSource();
+        var waitingRequest = service.CheckAvailabilityAsync(
+            $@"{root}\waiting",
+            cancellation.Token);
+        await Task.Delay(50);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waitingRequest);
+        Assert.Equal(0, Volatile.Read(ref cancelledWaitProbeCalls));
+
+        releaseProbes.Set();
+        await Task.WhenAll(occupiedRequests).WaitAsync(TimeSpan.FromSeconds(5));
+
+        using var retryTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        MediaRootAvailabilityProbe retriedRequest;
+        do
+        {
+            retriedRequest = await service.CheckAvailabilityAsync(
+                $@"{root}\waiting",
+                retryTimeout.Token);
+            if (retriedRequest.Status != MediaRootAvailabilityStatus.Accessible)
+            {
+                await Task.Delay(10, retryTimeout.Token);
+            }
+        }
+        while (retriedRequest.Status != MediaRootAvailabilityStatus.Accessible);
+
+        Assert.Equal(MediaRootAvailabilityStatus.Accessible, retriedRequest.Status);
+        Assert.Equal(1, Volatile.Read(ref cancelledWaitProbeCalls));
+    }
+
+    [Fact]
     public async Task PathService_CancellationIsObservedBeforeStartingProbe()
     {
         var service = new MediaRootPathService();

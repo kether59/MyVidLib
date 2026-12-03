@@ -13,3 +13,5 @@ Format proposé : une ligne par modification validée, avec date, milestone/miss
 - Ajout de l'interface WPF de gestion des sources et de tests Application/Infrastructure ciblés.
 - Correction post-audit : vérification hors thread UI avec timeout de 5 secondes, annulation propagée et diagnostics de disponibilité.
 - Ajout d'une clé normalisée persistante et d'un index unique SQLite pour sécuriser les créations concurrentes.
+- Sécurisation des sondes réseau : quatre emplacements simultanés au maximum, cooldown après timeout, prévention des sondes doublonnées par source.
+- Règle conservatrice mixte Insensitive/Sensitive : toute paire contenant une source Insensitive compare les chemins sans casse.

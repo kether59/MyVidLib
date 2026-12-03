@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Collections.Concurrent;
 using MyVidLib.Application.Library;
 using MyVidLib.Domain.Media;
 
@@ -10,16 +11,29 @@ namespace MyVidLib.Infrastructure.Scanning;
 public sealed partial class MediaRootPathService : IMediaRootPathService
 {
     private static readonly char[] Separators = ['\\', '/'];
+    private static readonly SemaphoreSlim ProbeSlots = new(4, 4);
+    private static readonly ConcurrentDictionary<string, byte> ActiveProbes = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> ProbeCooldowns =
+        new(StringComparer.Ordinal);
     private readonly TimeSpan _availabilityTimeout;
+    private readonly TimeSpan _retryCooldown;
     private readonly Func<string, CancellationToken, MediaRootAvailabilityProbe> _availabilityProbe;
 
     public MediaRootPathService()
-        : this(TimeSpan.FromSeconds(5), ProbeAvailabilityCore)
+        : this(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), ProbeAvailabilityCore)
     {
     }
 
     public MediaRootPathService(
         TimeSpan availabilityTimeout,
+        Func<string, CancellationToken, MediaRootAvailabilityProbe> availabilityProbe)
+        : this(availabilityTimeout, TimeSpan.FromSeconds(30), availabilityProbe)
+    {
+    }
+
+    public MediaRootPathService(
+        TimeSpan availabilityTimeout,
+        TimeSpan retryCooldown,
         Func<string, CancellationToken, MediaRootAvailabilityProbe> availabilityProbe)
     {
         if (availabilityTimeout <= TimeSpan.Zero)
@@ -28,8 +42,15 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
                 nameof(availabilityTimeout),
                 "The availability timeout must be positive.");
         }
+        if (retryCooldown <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(retryCooldown),
+                "The retry cooldown must be positive.");
+        }
 
         _availabilityTimeout = availabilityTimeout;
+        _retryCooldown = retryCooldown;
         _availabilityProbe = availabilityProbe
             ?? throw new ArgumentNullException(nameof(availabilityProbe));
     }
@@ -143,44 +164,91 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var probeTask = Task.Run(
-            () => _availabilityProbe(absolutePath, cancellationToken),
-            CancellationToken.None);
+        var key = NormalizeProbeKey(absolutePath);
+        if (ProbeCooldowns.TryGetValue(key, out var cooldownUntil)
+            && DateTimeOffset.UtcNow < cooldownUntil)
+        {
+            return GetTimeoutProbe(absolutePath);
+        }
+        if (ProbeCooldowns.TryGetValue(key, out _))
+        {
+            ProbeCooldowns.TryRemove(key, out _);
+        }
+
+        if (!ActiveProbes.TryAdd(key, 0))
+        {
+            return GetBusyProbe(absolutePath);
+        }
+
+        var probeTask = Task.Run(async () =>
+        {
+            await ProbeSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return _availabilityProbe(absolutePath, cancellationToken);
+            }
+            finally
+            {
+                ProbeSlots.Release();
+            }
+        }, CancellationToken.None);
+        _ = probeTask.ContinueWith(
+            probeCompletedTask =>
+            {
+                ActiveProbes.TryRemove(key, out byte removedValue);
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
         try
         {
-            return await probeTask
+            var result = await probeTask
                 .WaitAsync(_availabilityTimeout, cancellationToken)
                 .ConfigureAwait(false);
+            ProbeCooldowns.TryRemove(key, out _);
+            ActiveProbes.TryRemove(key, out _);
+            return result;
         }
         catch (OperationCanceledException)
         {
+            ProbeCooldowns.TryRemove(key, out _);
+            ActiveProbes.TryRemove(key, out _);
             throw;
         }
         catch (TimeoutException)
         {
+            ProbeCooldowns[key] = DateTimeOffset.UtcNow.Add(_retryCooldown);
             return GetTimeoutProbe(absolutePath);
         }
         catch (UnauthorizedAccessException)
         {
+            ProbeCooldowns.TryRemove(key, out _);
+            ActiveProbes.TryRemove(key, out _);
             return new MediaRootAvailabilityProbe(
                 MediaRootAvailabilityStatus.Inaccessible,
                 MediaRootAvailabilityDiagnostic.AccessDenied);
         }
         catch (IOException) when (absolutePath.StartsWith(@"\\", StringComparison.Ordinal))
         {
+            ProbeCooldowns.TryRemove(key, out _);
+            ActiveProbes.TryRemove(key, out _);
             return new MediaRootAvailabilityProbe(
                 MediaRootAvailabilityStatus.Inaccessible,
                 MediaRootAvailabilityDiagnostic.NetworkUnavailable);
         }
         catch (IOException)
         {
+            ProbeCooldowns.TryRemove(key, out _);
+            ActiveProbes.TryRemove(key, out _);
             return new MediaRootAvailabilityProbe(
                 MediaRootAvailabilityStatus.Inaccessible,
                 MediaRootAvailabilityDiagnostic.RemovableUnavailable);
         }
         catch (Exception)
         {
+            ProbeCooldowns.TryRemove(key, out _);
+            ActiveProbes.TryRemove(key, out _);
             return new MediaRootAvailabilityProbe(
                 MediaRootAvailabilityStatus.Unknown,
                 MediaRootAvailabilityDiagnostic.Unknown);
@@ -278,6 +346,24 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         return new MediaRootAvailabilityProbe(
             MediaRootAvailabilityStatus.Inaccessible,
             diagnostic);
+    }
+
+    private static MediaRootAvailabilityProbe GetBusyProbe(string absolutePath)
+    {
+        var diagnostic = absolutePath.StartsWith(@"\\", StringComparison.Ordinal)
+            ? MediaRootAvailabilityDiagnostic.NetworkUnavailable
+            : MediaRootAvailabilityDiagnostic.Unknown;
+        return new MediaRootAvailabilityProbe(
+            MediaRootAvailabilityStatus.Inaccessible,
+            diagnostic);
+    }
+
+    private static string NormalizeProbeKey(string absolutePath)
+    {
+        return absolutePath
+            .Normalize(NormalizationForm.FormC)
+            .TrimEnd('\\')
+            .ToUpperInvariant();
     }
 
     private static string RebuildCanonicalPath(

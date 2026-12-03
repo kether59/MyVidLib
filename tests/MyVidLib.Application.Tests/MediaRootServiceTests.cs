@@ -161,8 +161,8 @@ public class MediaRootServiceTests
     [Theory]
     [InlineData(PathCaseMode.Insensitive, PathCaseMode.Insensitive, true)]
     [InlineData(PathCaseMode.Sensitive, PathCaseMode.Sensitive, false)]
-    [InlineData(PathCaseMode.Insensitive, PathCaseMode.Sensitive, false)]
-    [InlineData(PathCaseMode.Sensitive, PathCaseMode.Insensitive, false)]
+    [InlineData(PathCaseMode.Insensitive, PathCaseMode.Sensitive, true)]
+    [InlineData(PathCaseMode.Sensitive, PathCaseMode.Insensitive, true)]
     public async Task AddAsync_AppliesEffectiveCaseModeForExistingSources(
         PathCaseMode existingMode,
         PathCaseMode newMode,
@@ -229,6 +229,47 @@ public class MediaRootServiceTests
                 @"C:\Media",
                 PathCaseMode.Sensitive,
                 CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AddAsync_ConcurrentMixedCaseCreatesOnlyOneSource()
+    {
+        var repository = new InMemoryMediaRootRepository();
+        var service = new MediaRootService(
+            repository,
+            new StubMediaRootPathService());
+
+        var tasks = new[]
+        {
+            service.AddAsync(
+                "First",
+                @"C:\Media",
+                PathCaseMode.Sensitive,
+                CancellationToken.None),
+            service.AddAsync(
+                "Second",
+                @"C:\media",
+                PathCaseMode.Insensitive,
+                CancellationToken.None)
+        };
+
+        var outcomes = await Task.WhenAll(tasks.Select(RecordOutcomeAsync));
+        Assert.Equal(1, outcomes.Count(outcome => outcome == "Created"));
+        Assert.Equal(1, outcomes.Count(outcome => outcome == "Duplicate"));
+    }
+
+    private static async Task<string> RecordOutcomeAsync(
+        Task<MediaRootDto> operation)
+    {
+        try
+        {
+            await operation.ConfigureAwait(false);
+            return "Created";
+        }
+        catch (MediaRootDuplicateException)
+        {
+            return "Duplicate";
+        }
     }
 
     private sealed class InMemoryMediaRootRepository : IMediaRootRepository

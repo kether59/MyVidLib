@@ -88,6 +88,33 @@ public class MediaRootManagementTests
     }
 
     [Fact]
+    public async Task PathService_RepeatedTimeoutsDoNotAccumulateProbeTasks()
+    {
+        var probeCalls = 0;
+        var key = $@"\\server\slow-{Guid.NewGuid():N}";
+        var service = new MediaRootPathService(
+            TimeSpan.FromMilliseconds(20),
+            TimeSpan.FromSeconds(1),
+            (_, _) =>
+            {
+                Interlocked.Increment(ref probeCalls);
+                Thread.Sleep(150);
+                return new MediaRootAvailabilityProbe(
+                    MediaRootAvailabilityStatus.Accessible,
+                    MediaRootAvailabilityDiagnostic.NotChecked);
+            });
+
+        var first = await service.CheckAvailabilityAsync(key, CancellationToken.None);
+        var second = await service.CheckAvailabilityAsync(key, CancellationToken.None);
+        var third = await service.CheckAvailabilityAsync(key, CancellationToken.None);
+
+        Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, first.Status);
+        Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, second.Status);
+        Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, third.Status);
+        Assert.Equal(1, Volatile.Read(ref probeCalls));
+    }
+
+    [Fact]
     public async Task PathService_CancellationIsObservedBeforeStartingProbe()
     {
         var service = new MediaRootPathService();
@@ -108,7 +135,7 @@ public class MediaRootManagementTests
             (_, _) => throw new IOException("Network unavailable"));
 
         var probe = await service.CheckAvailabilityAsync(
-            @"\\server\share",
+            @"\\server\blocked-share",
             CancellationToken.None);
 
         Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, probe.Status);

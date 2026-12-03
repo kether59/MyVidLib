@@ -5,6 +5,7 @@ namespace MyVidLib.Application.Library;
 
 public sealed class MediaRootService
 {
+    private static readonly SemaphoreSlim MutationLock = new(1, 1);
     private readonly IMediaRootRepository _repository;
     private readonly IMediaRootPathService _pathService;
 
@@ -29,33 +30,41 @@ public sealed class MediaRootService
         PathCaseMode pathCaseMode,
         CancellationToken cancellationToken)
     {
-        ValidateName(name);
-        var normalizedPath = await _pathService
-            .NormalizeAndValidateAsync(absolutePath, cancellationToken)
-            .ConfigureAwait(false);
-
-        await EnsureUniquePathAsync(normalizedPath, pathCaseMode, null, cancellationToken)
-            .ConfigureAwait(false);
-
-        var probe = await _pathService
-            .CheckAvailabilityAsync(normalizedPath, cancellationToken)
-            .ConfigureAwait(false);
-        var now = DateTime.UtcNow;
-        var mediaRoot = new MediaRoot
+        await MutationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            Id = Guid.NewGuid(),
-            Name = name.Trim(),
-            AbsolutePath = normalizedPath,
-            NormalizedAbsolutePath = NormalizeForComparison(normalizedPath, pathCaseMode),
-            AvailabilityStatus = probe.Status,
-            AvailabilityDiagnostic = probe.Diagnostic,
-            PathCaseMode = pathCaseMode,
-            CreatedAt = now,
-            ModifiedAt = now
-        };
+            ValidateName(name);
+            var normalizedPath = await _pathService
+                .NormalizeAndValidateAsync(absolutePath, cancellationToken)
+                .ConfigureAwait(false);
 
-        await _repository.AddAsync(mediaRoot, cancellationToken).ConfigureAwait(false);
-        return ToDto(mediaRoot);
+            await EnsureUniquePathAsync(normalizedPath, pathCaseMode, null, cancellationToken)
+                .ConfigureAwait(false);
+
+            var probe = await _pathService
+                .CheckAvailabilityAsync(normalizedPath, cancellationToken)
+                .ConfigureAwait(false);
+            var now = DateTime.UtcNow;
+            var mediaRoot = new MediaRoot
+            {
+                Id = Guid.NewGuid(),
+                Name = name.Trim(),
+                AbsolutePath = normalizedPath,
+                NormalizedAbsolutePath = NormalizeForComparison(normalizedPath, pathCaseMode),
+                AvailabilityStatus = probe.Status,
+                AvailabilityDiagnostic = probe.Diagnostic,
+                PathCaseMode = pathCaseMode,
+                CreatedAt = now,
+                ModifiedAt = now
+            };
+
+            await _repository.AddAsync(mediaRoot, cancellationToken).ConfigureAwait(false);
+            return ToDto(mediaRoot);
+        }
+        finally
+        {
+            MutationLock.Release();
+        }
     }
 
     public async Task<MediaRootDto> UpdateAsync(
@@ -65,30 +74,38 @@ public sealed class MediaRootService
         PathCaseMode pathCaseMode,
         CancellationToken cancellationToken)
     {
-        ValidateName(name);
-        var mediaRoot = await _repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false)
-            ?? throw new MediaRootNotFoundException(id);
-        var normalizedPath = await _pathService
-            .NormalizeAndValidateAsync(absolutePath, cancellationToken)
-            .ConfigureAwait(false);
+        await MutationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ValidateName(name);
+            var mediaRoot = await _repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false)
+                ?? throw new MediaRootNotFoundException(id);
+            var normalizedPath = await _pathService
+                .NormalizeAndValidateAsync(absolutePath, cancellationToken)
+                .ConfigureAwait(false);
 
-        await EnsureUniquePathAsync(normalizedPath, pathCaseMode, id, cancellationToken)
-            .ConfigureAwait(false);
+            await EnsureUniquePathAsync(normalizedPath, pathCaseMode, id, cancellationToken)
+                .ConfigureAwait(false);
 
-        var probe = await _pathService
-            .CheckAvailabilityAsync(normalizedPath, cancellationToken)
-            .ConfigureAwait(false);
-        mediaRoot.Name = name.Trim();
-        mediaRoot.AbsolutePath = normalizedPath;
-        mediaRoot.NormalizedAbsolutePath =
-            NormalizeForComparison(normalizedPath, pathCaseMode);
-        mediaRoot.PathCaseMode = pathCaseMode;
-        mediaRoot.AvailabilityStatus = probe.Status;
-        mediaRoot.AvailabilityDiagnostic = probe.Diagnostic;
-        mediaRoot.ModifiedAt = DateTime.UtcNow;
+            var probe = await _pathService
+                .CheckAvailabilityAsync(normalizedPath, cancellationToken)
+                .ConfigureAwait(false);
+            mediaRoot.Name = name.Trim();
+            mediaRoot.AbsolutePath = normalizedPath;
+            mediaRoot.NormalizedAbsolutePath =
+                NormalizeForComparison(normalizedPath, pathCaseMode);
+            mediaRoot.PathCaseMode = pathCaseMode;
+            mediaRoot.AvailabilityStatus = probe.Status;
+            mediaRoot.AvailabilityDiagnostic = probe.Diagnostic;
+            mediaRoot.ModifiedAt = DateTime.UtcNow;
 
-        await _repository.UpdateAsync(mediaRoot, cancellationToken).ConfigureAwait(false);
-        return ToDto(mediaRoot);
+            await _repository.UpdateAsync(mediaRoot, cancellationToken).ConfigureAwait(false);
+            return ToDto(mediaRoot);
+        }
+        finally
+        {
+            MutationLock.Release();
+        }
     }
 
     public async Task<MediaRootDto> SetEnabledAsync(
@@ -162,7 +179,7 @@ public sealed class MediaRootService
             }
 
             var duplicate = pathCaseMode == PathCaseMode.Insensitive
-                && mediaRoot.PathCaseMode == PathCaseMode.Insensitive
+                || mediaRoot.PathCaseMode == PathCaseMode.Insensitive
                     ? string.Equals(
                         normalizedPath,
                         mediaRoot.AbsolutePath,

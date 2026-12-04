@@ -3,7 +3,6 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using MyVidLib.Application.Library;
 using MyVidLib.Domain.Media;
 
@@ -210,20 +209,53 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
             return GetBusyProbe(absolutePath);
         }
 
-        var stopwatch = Stopwatch.StartNew();
+        Task<MediaRootAvailabilityProbe>? probeTask = null;
         try
         {
-            var result = await _fileSystemWorker.RunAsync(
+            probeTask = _fileSystemWorker.RunAsync(
                     "availability-probe",
                     () => _availabilityProbe(absolutePath, cancellationToken),
-                    cancellationToken)
-                .ConfigureAwait(false);
-            if (stopwatch.Elapsed >= _availabilityTimeout)
+                    cancellationToken);
+            _ = probeTask.ContinueWith(
+                completedTask =>
+                {
+                    if (completedTask.IsFaulted)
+                    {
+                        _ = completedTask.Exception;
+                    }
+
+                    ((ICollection<KeyValuePair<string, object>>)ActiveProbes)
+                        .Remove(new KeyValuePair<string, object>(key, probeIdentity));
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+
+            var timeoutTask = Task.Delay(_availabilityTimeout);
+            var cancellationSignal = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cancellationRegistration = cancellationToken.Register(
+                () => cancellationSignal.TrySetResult(true));
+            var completedTask = cancellationToken.CanBeCanceled
+                ? await Task.WhenAny(
+                        probeTask,
+                        timeoutTask,
+                        cancellationSignal.Task)
+                    .ConfigureAwait(false)
+                : await Task.WhenAny(probeTask, timeoutTask).ConfigureAwait(false);
+
+            if (completedTask != probeTask)
             {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    await probeTask.ConfigureAwait(false);
+                }
+
                 ProbeCooldowns[key] = DateTimeOffset.UtcNow.Add(_retryCooldown);
                 return GetTimeoutProbe(absolutePath);
             }
 
+            var result = await probeTask.ConfigureAwait(false);
             ProbeCooldowns.TryRemove(key, out _);
             return result;
         }
@@ -267,8 +299,11 @@ public sealed partial class MediaRootPathService : IMediaRootPathService
         }
         finally
         {
-            ((ICollection<KeyValuePair<string, object>>)ActiveProbes)
-                .Remove(new KeyValuePair<string, object>(key, probeIdentity));
+            if (probeTask is null)
+            {
+                ((ICollection<KeyValuePair<string, object>>)ActiveProbes)
+                    .Remove(new KeyValuePair<string, object>(key, probeIdentity));
+            }
         }
     }
 

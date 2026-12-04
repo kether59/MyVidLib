@@ -88,6 +88,130 @@ public class MediaRootManagementTests
     }
 
     [Fact]
+    public async Task PathService_FastProbeReturnsItsNormalResult()
+    {
+        var expected = new MediaRootAvailabilityProbe(
+            MediaRootAvailabilityStatus.Accessible,
+            MediaRootAvailabilityDiagnostic.NotChecked);
+        var service = new MediaRootPathService(
+            TimeSpan.FromSeconds(1),
+            (_, _) => expected);
+
+        var result = await service.CheckAvailabilityAsync(
+            @"C:\fast-probe",
+            CancellationToken.None);
+
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public async Task PathService_TimeoutKeepsBlockedProbeAndWorkerCapacityUntilCompletion()
+    {
+        var worker = new BlockingFileSystemWorker();
+        using var releaseProbes = new ManualResetEventSlim();
+        var firstProbeEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondProbeEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var thirdProbeEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var fourthProbeEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var probeCalls = 0;
+        var root = $@"\\server\timeout-{Guid.NewGuid():N}";
+        var service = new MediaRootPathService(
+            TimeSpan.FromMilliseconds(80),
+            TimeSpan.FromMilliseconds(150),
+            (path, _) =>
+            {
+                var call = Interlocked.Increment(ref probeCalls);
+                switch (call)
+                {
+                    case 1:
+                        firstProbeEntered.TrySetResult(true);
+                        break;
+                    case 2:
+                        secondProbeEntered.TrySetResult(true);
+                        break;
+                    case 3:
+                        thirdProbeEntered.TrySetResult(true);
+                        break;
+                    case 4:
+                        fourthProbeEntered.TrySetResult(true);
+                        break;
+                }
+
+                releaseProbes.Wait();
+                return new MediaRootAvailabilityProbe(
+                    MediaRootAvailabilityStatus.Accessible,
+                    MediaRootAvailabilityDiagnostic.NotChecked);
+            },
+            worker);
+
+        try
+        {
+            var firstRequest = service.CheckAvailabilityAsync(
+                $@"{root}\first",
+                CancellationToken.None);
+            await firstProbeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            var timedOut = await firstRequest.WaitAsync(TimeSpan.FromSeconds(1));
+            Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, timedOut.Status);
+            Assert.Equal(
+                MediaRootAvailabilityDiagnostic.NetworkUnavailable,
+                timedOut.Diagnostic);
+
+            var cooldownResult = await service.CheckAvailabilityAsync(
+                $@"{root}\first",
+                CancellationToken.None);
+            Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, cooldownResult.Status);
+            Assert.Equal(1, Volatile.Read(ref probeCalls));
+
+            await Task.Delay(TimeSpan.FromMilliseconds(180));
+            var stillActiveResult = await service.CheckAvailabilityAsync(
+                $@"{root}\first",
+                CancellationToken.None);
+            Assert.Equal(MediaRootAvailabilityStatus.Inaccessible, stillActiveResult.Status);
+            Assert.Equal(1, Volatile.Read(ref probeCalls));
+
+            var secondRequest = service.CheckAvailabilityAsync(
+                $@"{root}\second",
+                CancellationToken.None);
+            await secondProbeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var thirdRequest = service.CheckAvailabilityAsync(
+                $@"{root}\third",
+                CancellationToken.None);
+            var fourthRequest = service.CheckAvailabilityAsync(
+                $@"{root}\fourth",
+                CancellationToken.None);
+
+            await Task.Delay(50);
+            Assert.False(thirdProbeEntered.Task.IsCompleted);
+            Assert.False(fourthProbeEntered.Task.IsCompleted);
+            Assert.Equal(2, Volatile.Read(ref probeCalls));
+            await Assert.ThrowsAsync<FileSystemWorkerCapacityException>(
+                () => service.CheckAvailabilityAsync(
+                    $@"{root}\overflow",
+                    CancellationToken.None));
+
+            releaseProbes.Set();
+            await Task.WhenAll(secondRequest, thirdRequest, fourthRequest)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+
+            await Task.Delay(TimeSpan.FromMilliseconds(160));
+            var retried = await service.CheckAvailabilityAsync(
+                $@"{root}\first",
+                CancellationToken.None);
+            Assert.Equal(MediaRootAvailabilityStatus.Accessible, retried.Status);
+            Assert.Equal(5, Volatile.Read(ref probeCalls));
+        }
+        finally
+        {
+            releaseProbes.Set();
+        }
+    }
+
+    [Fact]
     public async Task PathService_RepeatedTimeoutsDoNotAccumulateProbeTasks()
     {
         var probeCalls = 0;
@@ -172,6 +296,79 @@ public class MediaRootManagementTests
 
         await secondProbeEntered.Task;
         Assert.Equal(2, Volatile.Read(ref probeCalls));
+    }
+
+    [Fact]
+    public async Task PathService_CancellingBlockedProbeDoesNotReleaseWorkerSlot()
+    {
+        var worker = new BlockingFileSystemWorker();
+        using var releaseProbes = new ManualResetEventSlim();
+        var firstProbeEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondProbeEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var thirdProbeEntered = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var probeCalls = 0;
+        var root = $@"\\server\cancelled-worker-{Guid.NewGuid():N}";
+        var service = new MediaRootPathService(
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(1),
+            (_, _) =>
+            {
+                var call = Interlocked.Increment(ref probeCalls);
+                switch (call)
+                {
+                    case 1:
+                        firstProbeEntered.TrySetResult(true);
+                        break;
+                    case 2:
+                        secondProbeEntered.TrySetResult(true);
+                        break;
+                    case 3:
+                        thirdProbeEntered.TrySetResult(true);
+                        break;
+                }
+
+                releaseProbes.Wait();
+                return new MediaRootAvailabilityProbe(
+                    MediaRootAvailabilityStatus.Accessible,
+                    MediaRootAvailabilityDiagnostic.NotChecked);
+            },
+            worker);
+
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            var firstRequest = service.CheckAvailabilityAsync(
+                $@"{root}\first",
+                cancellation.Token);
+            await firstProbeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            cancellation.Cancel();
+            Assert.False(firstRequest.IsCompleted);
+
+            var secondRequest = service.CheckAvailabilityAsync(
+                $@"{root}\second",
+                CancellationToken.None);
+            await secondProbeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var thirdRequest = service.CheckAvailabilityAsync(
+                $@"{root}\third",
+                CancellationToken.None);
+
+            await Task.Delay(50);
+            Assert.False(thirdProbeEntered.Task.IsCompleted);
+            Assert.Equal(2, Volatile.Read(ref probeCalls));
+
+            releaseProbes.Set();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstRequest);
+            await Task.WhenAll(secondRequest, thirdRequest).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(thirdProbeEntered.Task.IsCompletedSuccessfully);
+        }
+        finally
+        {
+            releaseProbes.Set();
+        }
     }
 
     [Fact]

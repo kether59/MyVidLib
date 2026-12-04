@@ -62,7 +62,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isAvailable;
 
-    public string VersionInfo => "M1.3 – Recursive media scanning";
+    public string VersionInfo => "M1.4 – Local media identification";
 
     public IReadOnlyList<PathCaseMode> PathCaseModes { get; } =
         [PathCaseMode.Insensitive, PathCaseMode.Sensitive];

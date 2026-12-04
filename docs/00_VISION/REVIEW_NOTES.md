@@ -64,9 +64,9 @@ Les consolidations respectent les principes initiaux :
 
 ## 6. Ambiguïtés restantes
 
-1. **Modèle œuvre / version / copie / fichier** : le besoin est décrit, mais la nomenclature exacte reste **À DÉFINIR** (qu'est-ce qu'une « version » vs une « copie » ? Une qualité différente est-elle une version ou une copie ? Une VF et une VOSTFR sont-elles deux versions ou deux fichiers d'une même version ?).
+1. **Modèle œuvre / version / copie / fichier** : décision prise depuis cette revue. Les versions alternatives sont exclues; une œuvre possède au plus un fichier principal et les copies supplémentaires ne sont enregistrées que comme doublons explicites après confirmation.
 2. **Détection « fichier réellement supprimé »** : la différence entre « inaccessible temporairement » et « supprimé » dépend d'un seuil / temporisation encore **À DÉFINIR**.
-3. **Priorité de lecture** : quand plusieurs fichiers valides existent pour une même œuvre / épisode, lequel est proposé par défaut ? **À DÉFINIR**.
+3. **Priorité de lecture** : obsolète pour les versions alternatives, qui sont exclues. Une œuvre possède au plus un fichier principal; les copies supplémentaires confirmées sont des doublons et n'ouvrent pas un choix de version.
 4. **Conflits de métadonnées** : comportement quand un fournisseur prioritaire renvoie une valeur vide ou aberrante — **À DÉFINIR / PROPOSÉ**.
 5. **Statut de diffusion d'un épisode** vs disponibilité locale : l'articulation « Non encore diffusé » avec un épisode possédé avant diffusion n'est pas spécifiée — **À DÉFINIR**.
 6. **Périmètre des « images mises en cache »** dans la sauvegarde : toutes les images ou seulement les vignettes générées localement ? **À DÉFINIR**.
@@ -77,7 +77,7 @@ Les consolidations respectent les principes initiaux :
 1. **PROPOSÉ** : conserver systématiquement l'historique des valeurs corrigées (métadonnées) avec provenance et date.
 2. **PROPOSÉ** : appliquer une priorité configurable par type de contenu (anime → Animeka ; film / série → TMDB), avec neutralité si le fournisseur prioritaire ne fournit rien.
 3. **PROPOSÉ** : marquer une source « indisponible » sans changer l'état du catalogue ; ne jamais marquer un fichier « supprimé » avant confirmation ou seuil explicite.
-4. **PROPOSÉ** : permettre plusieurs fichiers par œuvre / épisode, avec notion de version / copie séparée des métadonnées de catalogue.
+4. **OBSOLETÉ / REFUSÉ** : permettre plusieurs fichiers principaux ou des versions par œuvre / épisode. Décision actuelle : un fichier principal au plus; les copies physiques confirmées sont gérées séparément comme doublons.
 5. **PROPOSÉ** : exclure par principe les fichiers vidéo de la sauvegarde de l'application.
 6. **PROPOSÉ** : isoler l'historique et la progression par utilisateur ; la bibliothèque reste commune.
 

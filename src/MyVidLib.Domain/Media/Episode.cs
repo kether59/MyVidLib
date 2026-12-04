@@ -10,6 +10,10 @@ namespace MyVidLib.Domain.Media;
 /// </summary>
 public class Episode : MediaWork
 {
+    public int? InternalEpisodeNumber { get; set; }
+
+    public EpisodeType EpisodeType { get; set; }
+
     /// <summary>
     /// Identifiant de la saison à laquelle l'épisode appartient. Obligatoire.
     /// Si la saison réelle est inconnue, référence la saison technique Unknown de la série.

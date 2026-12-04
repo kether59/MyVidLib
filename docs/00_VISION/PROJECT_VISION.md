@@ -29,7 +29,7 @@ Il doit devenir un véritable catalogue personnel permettant de savoir :
 - Quelles informations sont associées à chaque œuvre (métadonnées enrichies, avec provenance).
 - Quels contenus peuvent être consultés depuis d'autres appareils du réseau local.
 
-> **Distinction fondamentale (VALIDÉ) :** MyVidLib sépare explicitement **l'œuvre** (entité logique du catalogue) du **fichier physique** (entité technique sur un support). Une même œuvre peut avoir plusieurs versions (qualités, langues, éditions) et plusieurs copies physiques. Un film ne devient pas une œuvre différente parce qu'il existe en plusieurs qualités ou langues.
+> **Distinction fondamentale (VALIDÉ) :** MyVidLib sépare explicitement **l'œuvre** (entité logique du catalogue) du **fichier physique** (entité technique sur un support). Une œuvre possède au plus un fichier principal; d'éventuelles copies physiques sont enregistrées comme doublons explicites après confirmation. Les versions alternatives (qualités, langues, éditions) sont exclues : un film ne devient pas une œuvre différente parce qu'il existe en plusieurs qualités ou langues, et ces qualités ne créent pas plusieurs associations principales.
 
 ## 2. Objectifs principaux
 
@@ -152,9 +152,9 @@ Elle reprend l'organisation des séries tout en prenant en compte les particular
 - OAV.
 - Films associés.
 - Arcs narratifs.
-- Versions VF et VOSTFR.
+- Métadonnées ou pistes linguistiques VF et VOSTFR; elles ne créent pas de version alternative dans le catalogue.
 
-Les mêmes principes œuvre / version / fichier que pour les films et séries s'appliquent (versions multiples, épisodes découpés en parties, fichiers non identifiés).
+Les mêmes principes œuvre / fichier que pour les films et séries s'appliquent : un film ou épisode possède au plus un fichier principal, sans versions alternatives ni découpage en parties. Les fichiers non identifiés peuvent rester en attente d'une proposition et d'une validation humaine.
 
 ## 6. Sources de métadonnées
 

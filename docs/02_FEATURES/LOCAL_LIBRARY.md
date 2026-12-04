@@ -26,7 +26,7 @@ L'utilisateur configure plusieurs `MediaRoot`, lance des scans et consulte les f
 - Une source désactivée n'est pas incluse dans les scans automatiques.
 - Une suppression depuis MyVidLib ne supprime jamais un fichier source.
 - Les chemins sont normalisés et ne doivent pas quitter les racines déclarées pour les opérations réseau.
-- Les doublons peuvent référencer plusieurs œuvres selon décision du modèle de données.
+- Un fichier possède au plus une association principale active. Les copies d'une même œuvre sont représentées explicitement par `MediaFileDuplicate`; elles ne deviennent pas des associations principales supplémentaires.
 
 ## 6. Interactions
 

@@ -66,9 +66,9 @@ Ajout, validation, activation, désactivation et retrait des MediaRoots.
 
 Parcours des extensions, détection des changements et historique.
 
-### M1.4 - Indexation
+### M1.4 - Identification locale et revue des propositions
 
-Persistance des MediaFiles, chemins normalisés, doublons et statuts.
+Analyser localement les noms de fichiers et leurs dossiers parents, persister les propositions et leurs ambiguïtés, puis permettre leur correction, rejet et validation humaine. Une proposition ne crée jamais automatiquement d'œuvre ni d'association. L'association utilise `MediaFileAssignment`; un épisode avec saison inconnue utilise la saison technique `Unknown`. La détection des doublons entre fichiers non identifiés est reportée.
 
 ### M1.5 - Analyse FFprobe
 

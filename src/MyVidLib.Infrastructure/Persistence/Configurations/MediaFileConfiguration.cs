@@ -23,9 +23,6 @@ public class MediaFileConfiguration : IEntityTypeConfiguration<MediaFile>
         builder.HasIndex(e => new { e.MediaRootId })
             .HasDatabaseName("IX_MediaFiles_MediaRootId");
 
-        builder.HasIndex(e => e.MediaWorkId)
-            .HasDatabaseName("IX_MediaFiles_MediaWorkId");
-
         builder.HasIndex(e => new { e.AvailabilityStatus })
             .HasDatabaseName("IX_MediaFiles_AvailabilityStatus");
 

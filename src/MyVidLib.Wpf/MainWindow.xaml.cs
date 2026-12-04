@@ -1,4 +1,5 @@
 using System.Windows;
+using Microsoft.Extensions.DependencyInjection;
 using MyVidLib.Wpf.ViewModels;
 
 namespace MyVidLib.Wpf;
@@ -9,13 +10,26 @@ namespace MyVidLib.Wpf;
 /// </summary>
 public partial class MainWindow : Window
 {
-    public MainWindow(MainViewModel viewModel)
+    private readonly IServiceScopeFactory _scopeFactory;
+
+    public MainWindow(MainViewModel viewModel, IServiceScopeFactory scopeFactory)
     {
         InitializeComponent();
         DataContext = viewModel;
+        _scopeFactory = scopeFactory;
         Loaded += (_, _) =>
         {
             viewModel.RefreshSourcesCommand.ExecuteAsync(null);
         };
+    }
+
+    private void OpenIdentificationReview(object sender, RoutedEventArgs e)
+    {
+        var scope = _scopeFactory.CreateScope();
+        var viewModel = scope.ServiceProvider
+            .GetRequiredService<MediaIdentificationViewModel>();
+        var window = new MediaIdentificationWindow(viewModel) { Owner = this };
+        window.Closed += (_, _) => scope.Dispose();
+        window.Show();
     }
 }

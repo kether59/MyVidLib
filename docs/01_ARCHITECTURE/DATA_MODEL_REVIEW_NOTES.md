@@ -74,14 +74,14 @@
 
 Les décisions structurelles antérieures restent inchangées : `MediaWork` commun en TPH, `Movie`/`Series`/`Episode`, Anime comme classification, saisons séparées, suppression des versions alternatives et des rôles multipartites, scans conservateurs, métadonnées avec provenance, correction manuelle prioritaire, progression par utilisateur, position en millisecondes relative à l'œuvre, distinction session/progression et choix initiaux SQLite/EF Core.
 
-Le rattachement obligatoire de l'épisode par `SeriesWorkId` à une série (saison facultative) est VALIDÉ, conformément à la section 1 de `DATA_MODEL.md`. La normalisation des candidats, `EndedNormally`, les critères de sélection et les replis restent **PROPOSÉES** et attendent la validation humaine.
+Le rattachement obligatoire de l'épisode par `SeriesWorkId` à une série et par `SeasonId` à une saison est VALIDÉ, conformément à `DATA_MODEL.md`. Une saison inconnue utilise la saison technique `Unknown`. La normalisation des candidats, `EndedNormally`, les critères de sélection et les replis restent **PROPOSÉES** et attendent la validation humaine.
 
 ## 3. Propriétés ajoutées ou précisées
 
 - `MediaFileAssignment.WorkStartMs`, `WorkEndMs` : **supprimés en V2.3** (aucune borne temporelle de partie ne subsiste).
 - `WatchSession.MediaEndReached` : fin naturelle du média signalée, non signalée ou inconnue.
 - Métadonnées : `ValueType`, `LastFetchedAt` et valeur `CandidateValue` en JSON canonique ; définition de l'idempotence par clé logique.
-- Aucun nouvel objet conceptuel ni aucune nouvelle table d'historique ne sont ajoutés.
+- Aucun nouvel objet d'historique de métadonnées n'est ajouté. M1.4 ajoute explicitement `MediaIdentificationProposal`, distincte de l'historique des candidats de métadonnées.
 
 ## 4. Contraintes et limites techniques à vérifier
 

@@ -3,10 +3,10 @@
 ## Informations générales
 
 - Projet : MyVidLib
-- Statut : implémentation M1.3 terminée, validations techniques réussies
+- Statut : M1.4 en cours d'implémentation; validation du propriétaire en attente
 - Milestone actuel : M1
-- Mission courante : M1.3 - Scan récursif des médias
-- Dernière mission validée : M1.2 - Gestion des dossiers sources
+- Mission courante : M1.4 - Identification locale et revue des propositions
+- Dernière mission validée : M1.3 - Scan récursif des médias
 
 ## Missions
 
@@ -20,13 +20,18 @@
 | M1.1 Modèle de données | fait |
 | M1.2 Gestion des dossiers sources | fait |
 | M1.3 Scan récursif des médias | fait |
+| M1.4 Identification locale et revue des propositions | en cours |
 
-Les missions M1.4 à M8 restent non commencées.
+Les missions M1.5 à M8 restent non commencées.
 
 ## Fonctionnalités validées
 
 - M1.2 : gestion WPF des sources, persistance SQLite et vérification de disponibilité.
 - M1.3 : scan récursif manuel, suivi de progression et annulation, historique persistant, détection des changements et réconciliation prudente des absences.
+
+## M1.4 en cours
+
+Identification locale à partir des noms et dossiers, propositions persistées, revue et résolution explicites. Aucune association ou œuvre n'est créée par le parsing; les doublons de fichiers non identifiés sont reportés. Tests Domain, Application et Infrastructure réussis; build WPF réussi. L'interface WPF n'a pas encore été vérifiée au runtime. Ne pas marquer M1.4 terminée avant revue et validation du propriétaire.
 
 ## Architecture actuelle
 
@@ -45,15 +50,17 @@ Les builds signalent des avis NU1902/NU1903 sur des dépendances NuGet préexist
 
 ## Dernière validation
 
-- Compilation : réussie
-- Tests : réussis
+- Compilation WPF : réussie
+- Tests Domain : 6 réussis
+- Tests Application : 13 réussis
+- Tests Infrastructure : 49 réussis
 - Migrations EF Core : aucun changement de modèle en attente
-- Démarrage WPF : fenêtre principale ouverte ; commandes de scan, d'annulation et d'historique détectées par UI Automation
-- Date : 2026-12-03
+- Démarrage WPF : non vérifié pour M1.4
+- Date : 2026-12-04
 
 ## Prochaine mission
 
-Attendre la validation explicite de M1.3 avant de commencer M1.4.
+Revue et validation explicite de M1.4 par le propriétaire.
 
 ## Consignes de reprise
 

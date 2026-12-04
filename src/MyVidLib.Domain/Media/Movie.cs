@@ -9,4 +9,5 @@ namespace MyVidLib.Domain.Media;
 /// </summary>
 public class Movie : MediaWork
 {
+    public int? ReleaseYear { get; set; }
 }

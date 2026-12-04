@@ -55,6 +55,7 @@ public partial class App : System.Windows.Application
                     var connectionString = $"Data Source={dbPath}";
                     services.AddInfrastructure(connectionString);
                     services.AddScoped<MainViewModel>();
+                    services.AddScoped<MediaIdentificationViewModel>();
                     services.AddScoped<MainWindow>();
                 })
                 .Build();
@@ -66,7 +67,7 @@ public partial class App : System.Windows.Application
             await dbContext.Database.MigrateAsync().ConfigureAwait(true);
 
             var logger = _host.Services.GetRequiredService<ILogger<App>>();
-            logger.LogInformation("MyVidLib starting (M1.3 – recursive media scanning).");
+            logger.LogInformation("MyVidLib starting (M1.4 – local media identification).");
 
             var mainWindow = _appScope.ServiceProvider.GetRequiredService<MainWindow>();
             mainWindow.Show();

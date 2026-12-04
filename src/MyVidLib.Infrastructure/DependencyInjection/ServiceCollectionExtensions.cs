@@ -22,8 +22,10 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IBlockingFileSystemWorker, BlockingFileSystemWorker>();
         services.AddScoped<IMediaRootRepository, EfMediaRootRepository>();
+        services.AddScoped<IMediaIdentificationRepository, EfMediaIdentificationRepository>();
         services.AddScoped<IMediaRootPathService, MediaRootPathService>();
         services.AddScoped<MediaRootService>();
+        services.AddScoped<MediaIdentificationService>();
         services.AddScoped<IMediaScannerService, MediaScannerService>();
         services.AddSingleton(TimeProvider.System);
 

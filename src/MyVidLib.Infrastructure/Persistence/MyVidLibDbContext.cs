@@ -27,6 +27,8 @@ public sealed class MyVidLibDbContext : DbContext
     public DbSet<MediaFingerprint> MediaFingerprints => Set<MediaFingerprint>();
     public DbSet<MediaFileAssignment> MediaFileAssignments => Set<MediaFileAssignment>();
     public DbSet<MediaFileDuplicate> MediaFileDuplicates => Set<MediaFileDuplicate>();
+    public DbSet<MediaIdentificationProposal> MediaIdentificationProposals =>
+        Set<MediaIdentificationProposal>();
 
     // Scans
     public DbSet<MediaScan> MediaScans => Set<MediaScan>();

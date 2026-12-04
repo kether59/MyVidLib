@@ -54,6 +54,10 @@
 
             <DockPanel Grid.Column="0" Margin="0,0,16,0">
                 <Button DockPanel.Dock="Top"
+                        Content="Review identifications"
+                        Click="OpenIdentificationReview"
+                        HorizontalAlignment="Left"/>
+                <Button DockPanel.Dock="Top"
                         Content="Refresh"
                         Command="{Binding RefreshSourcesCommand}"
                         HorizontalAlignment="Left"

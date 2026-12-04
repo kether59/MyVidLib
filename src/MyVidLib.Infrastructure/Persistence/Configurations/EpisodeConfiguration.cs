@@ -20,5 +20,10 @@ public class EpisodeConfiguration : IEntityTypeConfiguration<Episode>
             .WithMany(s => s.Episodes)
             .HasForeignKey(e => e.SeasonId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(e => new { e.SeasonId, e.InternalEpisodeNumber })
+            .HasDatabaseName("UX_MediaWorks_Season_EpisodeNumber")
+            .IsUnique()
+            .HasFilter("\"WorkType\" = 2 AND \"InternalEpisodeNumber\" IS NOT NULL");
     }
 }

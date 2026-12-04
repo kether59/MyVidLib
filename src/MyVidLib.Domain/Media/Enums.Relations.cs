@@ -32,6 +32,18 @@ public enum EpisodeType
 }
 
 /// <summary>
+/// État du traitement humain d'une proposition d'identification locale.
+/// </summary>
+public enum MediaIdentificationStatus
+{
+    Unidentified,
+    Proposed,
+    NeedsReview,
+    Accepted,
+    Rejected,
+}
+
+/// <summary>
 /// Type de relation entre œuvres.
 /// </summary>
 public enum WorkRelationType

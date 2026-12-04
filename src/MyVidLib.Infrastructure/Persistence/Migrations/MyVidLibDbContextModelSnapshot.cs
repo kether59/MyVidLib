@@ -186,9 +186,6 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("MediaRootId")
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("MediaWorkId")
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -214,9 +211,6 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("MediaRootId")
                         .HasDatabaseName("IX_MediaFiles_MediaRootId");
-
-                    b.HasIndex("MediaWorkId")
-                        .HasDatabaseName("IX_MediaFiles_MediaWorkId");
 
                     b.HasIndex("SizeBytes")
                         .HasDatabaseName("IX_MediaFiles_SizeBytes");
@@ -367,6 +361,81 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.HasIndex("MediaFileId");
 
                     b.ToTable("MediaFingerprints");
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaIdentificationProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AmbiguousFieldsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EvidenceJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsManuallyEdited")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastAnalyzedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MediaFileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParserVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ResolvedMediaWorkId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SuggestedEpisodeNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SuggestedEpisodeType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SuggestedReleaseYear")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SuggestedSeasonKind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SuggestedSeasonNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SuggestedSeriesTitle")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SuggestedTitle")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SuggestedWorkType")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MediaFileId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MediaIdentificationProposals_MediaFile");
+
+                    b.HasIndex("ResolvedMediaWorkId");
+
+                    b.HasIndex("Status", "LastAnalyzedAt")
+                        .HasDatabaseName("IX_MediaIdentificationProposals_Status_AnalyzedAt");
+
+                    b.ToTable("MediaIdentificationProposals", (string)null);
                 });
 
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaRoot", b =>
@@ -862,7 +931,15 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SeriesWorkId");
+                    b.HasIndex("SeriesWorkId", "SeasonKind")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Seasons_Series_TechnicalKind")
+                        .HasFilter("\"SeasonKind\" IN (1, 2)");
+
+                    b.HasIndex("SeriesWorkId", "SeasonNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Seasons_Series_Number")
+                        .HasFilter("\"SeasonNumber\" IS NOT NULL");
 
                     b.ToTable("Seasons", null, t =>
                         {
@@ -1168,10 +1245,19 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                 {
                     b.HasBaseType("MyVidLib.Domain.Media.MediaWork");
 
+                    b.Property<int>("EpisodeType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("InternalEpisodeNumber")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("SeasonId")
                         .HasColumnType("TEXT");
 
-                    b.HasIndex("SeasonId");
+                    b.HasIndex("SeasonId", "InternalEpisodeNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MediaWorks_Season_EpisodeNumber")
+                        .HasFilter("\"WorkType\" = 2 AND \"InternalEpisodeNumber\" IS NOT NULL");
 
                     b.HasDiscriminator().HasValue(2);
                 });
@@ -1179,6 +1265,9 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MyVidLib.Domain.Media.Movie", b =>
                 {
                     b.HasBaseType("MyVidLib.Domain.Media.MediaWork");
+
+                    b.Property<int?>("ReleaseYear")
+                        .HasColumnType("INTEGER");
 
                     b.HasDiscriminator().HasValue(0);
                 });
@@ -1311,6 +1400,24 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("MediaFile");
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaIdentificationProposal", b =>
+                {
+                    b.HasOne("MyVidLib.Domain.Media.MediaFile", "MediaFile")
+                        .WithOne("IdentificationProposal")
+                        .HasForeignKey("MyVidLib.Domain.Media.MediaIdentificationProposal", "MediaFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MyVidLib.Domain.Media.MediaWork", "ResolvedMediaWork")
+                        .WithMany("IdentificationProposals")
+                        .HasForeignKey("ResolvedMediaWorkId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("MediaFile");
+
+                    b.Navigation("ResolvedMediaWork");
                 });
 
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaScan", b =>
@@ -1574,6 +1681,11 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Navigation("Mappings");
                 });
 
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaFile", b =>
+                {
+                    b.Navigation("IdentificationProposal");
+                });
+
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaRoot", b =>
                 {
                     b.Navigation("Files");
@@ -1595,6 +1707,8 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Navigation("EpisodeStoryArcs");
 
                     b.Navigation("ExternalIds");
+
+                    b.Navigation("IdentificationProposals");
 
                     b.Navigation("MediaFileAssignments");
 

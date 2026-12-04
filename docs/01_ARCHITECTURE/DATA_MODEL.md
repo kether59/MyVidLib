@@ -6,9 +6,9 @@
 
 **\*\*Date :\*\*** 22/11/2026
 
-**\*\*Statut :\*\*** RÉVISÉ — V2.3.1 ; consolidation des décisions validées et correction des contradictions détectées. Validation conceptuelle finale à confirmer par le propriétaire.
+**\*\*Statut :\*\*** RÉVISÉ — V2.3.1 ; les décisions métier sont validées. Les détails de persistance sont réalisés uniquement dans le cadre d'une mission explicitement autorisée.
 
-**\*\*Périmètre :\*\*** conception conceptuelle uniquement ; aucun code, modèle EF Core ou schéma de base de données ne doit être généré à partir de cette version avant validation explicite de V2.3.1.
+**\*\*Périmètre :\*\*** référence conceptuelle des règles métier. Le modèle EF Core et ses migrations sont produits uniquement dans le cadre des missions explicitement autorisées.
 
 
 
@@ -172,7 +172,7 @@ erDiagram
 
 
 
-Entité commune de toutes les œuvres locales. Elle porte l'identité interne stable et les propriétés partagées : titre interne, titre original de travail, titre de tri, statut de catalogue, dates de création/modification, archive et provenance de la fiche. Dans la ligne TPH d'un épisode, \`SeriesWorkId\` est obligatoire et \`SeasonId\` facultatif.
+Entité commune de toutes les œuvres locales. Elle porte l'identité interne stable et les propriétés partagées : titre interne, titre original de travail, titre de tri, statut de catalogue, dates de création/modification, archive et provenance de la fiche. Dans la ligne TPH d'un épisode, \`SeriesWorkId\` et \`SeasonId\` sont obligatoires.
 
 
 
@@ -260,7 +260,7 @@ Regroupe les épisodes d'une série. Elle porte un identifiant interne stable, \
 
 
 
-\`Episode\` est toujours rattaché à une série par \`SeriesWorkId\` ; \`SeasonId\` est facultatif. Il peut exister sans fichier ou sans saison connue.
+\`Episode\` est toujours rattaché à une série et à une saison par \`SeriesWorkId\` et \`SeasonId\`. Il peut exister sans fichier. Lorsque la saison réelle est inconnue, il est rattaché à la saison technique \`Unknown\`.
 
 
 
@@ -268,7 +268,7 @@ Regroupe les épisodes d'une série. Elle porte un identifiant interne stable, \
 
 
 
-Conserver \`SeriesWorkId\` sur l'épisode permet le rattachement même lorsque la saison est inconnue. Lorsque \`SeasonId\` est renseigné, la clé composite \`(SeriesWorkId, SeasonId)\` garantit que la saison appartient à cette même série ; l'identifiant direct de série évite de déduire une relation obligatoire depuis une saison qui peut être absente.
+Conserver \`SeriesWorkId\` sur l'épisode permet le rattachement explicite à sa série. La clé composite \`(SeriesWorkId, SeasonId)\` garantit que la saison obligatoire appartient à cette même série.
 
 
 
@@ -339,6 +339,16 @@ En V1, \`MediaFile\` représente les fichiers vidéo indexés ; les informations
 Supprimé en V2.3 : les versions alternatives sont exclues, l’entité MediaVersion n'est plus utilisée.
 
 
+
+**### MediaIdentificationProposal**
+
+Proposition issue du parsing local du nom de fichier et des dossiers parents. Elle est rattachée à un seul `MediaFile` et conserve les champs suggérés, les indices, les champs ambigus, l'état du traitement humain, la version du parseur ainsi que les dates de création et de dernière analyse. `SuggestedWorkType` est facultatif : une ressemblance de nom ne prouve pas qu'un fichier est un film ou un épisode.
+
+Les états de proposition (`Unidentified`, `Proposed`, `NeedsReview`, `Accepted`, `Rejected`) sont distincts de `MatchStatus`, qui décrit une association ou un doublon. Une proposition ne crée ni `MediaWork`, ni `Season`, ni `Episode`, ni association. Après une décision humaine explicite, l'association confirmée utilise `MediaFileAssignment`; la proposition conserve l'œuvre résolue à titre de suivi.
+
+Pour un épisode confirmé, `SeasonKind = Normal` exige un numéro positif, `Special` le numéro 0, et `Unknown` un numéro nul. Un épisode dont la saison est inconnue est rattaché à l'unique saison technique `Unknown` de sa série.
+
+Les indices de noms similaires ne créent pas de relation `MediaFileDuplicate`. M1.4 ne compare pas le contenu des fichiers et ne détecte pas les doublons entre fichiers non identifiés.
 
 **### MediaFileAssignment**
 
@@ -465,7 +475,7 @@ Une œuvre (film, épisode, OAV) possède un unique fichier principal actif ; au
 
 \- \`MediaWork\` de type \`Series\` 0,N \`Episode\` ; chaque \`Episode\` appartient à exactement une série
 
-\- \`Season\` 0,N épisodes ; chaque \`Episode\` appartient à 0 ou 1 saison de sa série
+\- \`Season\` 0,N épisodes ; chaque \`Episode\` appartient à exactement une saison de sa série
 
 \- \`EpisodeExternalReference\` 0,N \`EpisodeExternalMapping\` (une référence proposée peut rester non rapprochée) ; chaque mapping vise exactement un épisode interne
 
@@ -473,7 +483,8 @@ Une œuvre (film, épisode, OAV) possède un unique fichier principal actif ; au
 
 \- \`MediaWork\` 0,N \`MediaWorkRelation\` comme source ou cible
 
-\- \`MediaFile\` est associé à une seule œuvre via \`MediaFileAssignment\` ; une œuvre possède un fichier principal actif.
+\- \`MediaFile\` a au plus une proposition d'identification courante via \`MediaIdentificationProposal\`, indépendante de toute association.
+\- \`MediaFile\` peut être associé à une œuvre via \`MediaFileAssignment\` ; une œuvre possède au plus un fichier principal actif.
 
 \- \`MediaFile\` 0,N \`MediaFingerprint\` ; chaque empreinte appartient à un fichier unique
 
@@ -1110,7 +1121,7 @@ Les contraintes interlignes et intertables non directement couvertes par clé co
 
 
 
-SQLite traite plusieurs \`NULL\` comme des valeurs distinctes dans un index unique. Les index actifs sur une association contenant une version facultative doivent donc normaliser cette clé (expression \`COALESCE\` et valeur réservée interdite aux identifiants réels) ou être complétés par un invariant applicatif testable. Les numéros et limites facultatifs peuvent utiliser des sentinelles exclues par \`CHECK\`; les index partiels restent préférables pour les contraintes de type/état. Ne pas prétendre qu'un index unique ordinaire couvre les lignes comportant \`NULL\`.
+SQLite traite plusieurs \`NULL\` comme des valeurs distinctes dans un index unique. Les contraintes d'unicité sur les saisons et les épisodes doivent donc utiliser des index partiels lorsque leur numéro peut être nul; ne pas prétendre qu'un index unique ordinaire couvre les lignes comportant \`NULL\`. Le modèle validé ne comporte pas de clé de version alternative sur les associations.
 
 
 

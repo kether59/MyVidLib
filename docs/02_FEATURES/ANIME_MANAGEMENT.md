@@ -6,7 +6,7 @@ Gérer les particularités des catalogues d'animation avec plusieurs titres, cat
 
 ## 2. Description fonctionnelle
 
-Les animés utilisent une spécialisation de `Series` ou une catégorie dédiée permettant titres alternatifs, arcs, OAV, films associés et numérotations de fournisseurs.
+Anime est une classification de `MediaWork`, pas une spécialisation structurelle de `Series`. Les films restent des `Movie`, les séries des `Series` et les épisodes/OAV des `Episode`. La classification permet les titres alternatifs, arcs, OAV, films associés et numérotations de fournisseurs.
 
 ## 3. Cas d'utilisation
 
@@ -14,7 +14,7 @@ Les animés utilisent une spécialisation de `Series` ou une catégorie dédiée
 - Gérer les titres français, japonais et anglais.
 - Associer des saisons, OAV et films.
 - Gérer les épisodes spéciaux.
-- Séparer ou associer VF et VOSTFR.
+- Conserver les informations linguistiques comme métadonnées ou pistes du fichier; VF/VOSTFR ne constituent pas des versions alternatives de l'œuvre.
 
 ## 4. Données manipulées
 
@@ -24,7 +24,7 @@ Les animés utilisent une spécialisation de `Series` ou une catégorie dédiée
 
 - Le contenu anime conserve une identité interne indépendante des fournisseurs.
 - Les titres alternatifs sont conservés comme métadonnées, pas écrasés.
-- VF/VOSTFR peuvent représenter des versions distinctes ou des pistes de fichier selon une décision ultérieure.
+- Les versions alternatives sont exclues du modèle validé. Les différences VF/VOSTFR relèvent des pistes du fichier ou de métadonnées, pas de plusieurs fichiers principaux pour une même œuvre.
 - Les OAV et films associés ne doivent pas être comptés comme épisodes standard.
 - Les écarts de numérotation sont conservés et visibles.
 

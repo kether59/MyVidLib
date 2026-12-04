@@ -65,12 +65,7 @@ Utiliser FFprobe.
 
 Prévoir une empreinte de fichier pour la détection des doublons.
 
-> **Distinction (VALIDÉ) :** L'indexation et l'empreinte portent sur le **fichier physique**. Deux fichiers distincts (deux qualités, deux langues, deux copies) peuvent référencer la **même œuvre**. La détection de doublons doit donc distinguer :
->
-> - un fichier strictement identique (même empreinte) rattaché à la même œuvre ;
-> - des fichiers différents (qualités / langues / éditions) rattachés à la même œuvre en tant que **versions** ou **copies**.
->
-> Le modèle technique exact (notion de version, de copie, de priorité de lecture) est **À DÉFINIR** : ici, seul le besoin fonctionnel est décrit.
+> **Décision validée, remplaçant les formulations historiques ci-dessus :** un film, un épisode et un OAV correspondent chacun à un seul fichier physique principal. Les versions alternatives et le multipart sont exclus. Des copies physiques supplémentaires peuvent être recensées comme doublons explicites liés à la même œuvre; elles ne constituent pas une seconde association principale. La similarité de nom ne confirme jamais un doublon.
 
 ## 4. Gestion des films
 
@@ -91,7 +86,7 @@ Une fiche film peut contenir :
 - Fichiers associés.
 - Statut de visionnage.
 
-> **Œuvre / versions / fichiers (VALIDÉ) :** Un film référencé dans le catalogue est une **œuvre**. Les fichiers physiques associés et les versions (qualités, langues, éditions) constituent des éléments de cette œuvre, et non des œuvres distinctes. Plusieurs fichiers peuvent être associés à une même fiche film.
+> **Œuvre / fichier (VALIDÉ) :** Un film référencé dans le catalogue est une **œuvre** associée à un fichier physique principal. Les copies physiques supplémentaires, si elles sont confirmées, sont gérées comme doublons; elles ne sont ni des versions alternatives ni des associations principales supplémentaires.
 
 ## 5. Gestion des séries
 
@@ -118,15 +113,7 @@ Chaque épisode peut contenir :
 
 Un épisode peut être référencé sans être possédé localement.
 
-> **Relations épisode / fichiers (VALIDÉ) :** Fonctionnellement, un épisode doit permettre :
->
-> - Plusieurs fichiers associés.
-> - Plusieurs versions d'un même épisode.
-> - Épisodes découpés en plusieurs parties.
-> - Fichiers non identifiés.
-> - Associations manuelles.
->
-> Un épisode référencé mais non possédé ne doit pas être considéré comme supprimé ou visionné.
+> **Relations épisode / fichiers (VALIDÉ) :** Un épisode est représenté par un seul fichier physique principal; le multipart et les versions alternatives sont exclus. Les propositions d'identification restent distinctes des associations et doivent être validées humainement. Un épisode référencé mais non possédé ne doit pas être considéré comme supprimé ou visionné.
 
 ## 6. Gestion des animés
 
@@ -147,7 +134,7 @@ Prévoir :
 
 La structure doit permettre de gérer les différences de catalogage entre fournisseurs.
 
-> **Œuvre / versions / fichiers (VALIDÉ) :** Un anime référencé dans le catalogue est une **œuvre**. Les fichiers physiques et les versions (qualités, langues VF/VOSTFR, éditions) sont des composants de cette œuvre. Plusieurs fichiers peuvent être associés à une même fiche d'anime. Les principes œuvre / version / fichier s'appliquent de la même manière que pour les films et séries (versions multiples, épisodes découpés en parties, fichiers non identifiés).
+> **Modèle structurel (VALIDÉ) :** Anime est une classification de `MediaWork`, pas un type structurel supplémentaire. Un film ou épisode anime suit les mêmes règles qu'un film ou épisode ordinaire : un fichier principal par œuvre, sans version alternative ni découpage multipartite. VF/VOSTFR ne créent pas de versions alternatives dans le catalogue.
 
 ## 7. Métadonnées externes
 

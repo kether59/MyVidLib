@@ -71,6 +71,10 @@ public abstract class MediaWork
     /// <summary>Navigation vers les doublons physiques.</summary>
     public virtual ICollection<MediaFileDuplicate> Duplicates { get; set; } = new List<MediaFileDuplicate>();
 
+    /// <summary>Identification locale proposée pour un fichier physique.</summary>
+    public virtual ICollection<MediaIdentificationProposal> IdentificationProposals { get; set; } =
+        new List<MediaIdentificationProposal>();
+
     /// <summary>Navigation vers le suivi de visionnage.</summary>
     public virtual ICollection<WatchProgress> WatchProgresses { get; set; } = new List<WatchProgress>();
 

@@ -98,12 +98,27 @@ public partial class MediaIdentificationViewModel : ObservableObject
         TitleText = value.SuggestedTitle ?? string.Empty;
         SeriesTitleText = value.SuggestedSeriesTitle ?? string.Empty;
         ReleaseYear = value.SuggestedReleaseYear;
-        SelectedWorkType = value.SuggestedWorkType;
         SeasonNumber = value.SuggestedSeasonNumber;
         SelectedSeasonKind = value.SuggestedSeasonKind;
         EpisodeNumber = value.SuggestedEpisodeNumber;
         SelectedEpisodeType = value.SuggestedEpisodeType;
+        SelectedWorkType = value.SuggestedWorkType;
         SelectedWorkId = null;
+        SelectedSeriesId = null;
+    }
+
+    partial void OnSelectedWorkTypeChanged(WorkType? value)
+    {
+        if (value != WorkType.Movie)
+        {
+            return;
+        }
+
+        SeriesTitleText = string.Empty;
+        SeasonNumber = null;
+        SelectedSeasonKind = null;
+        EpisodeNumber = null;
+        SelectedEpisodeType = null;
         SelectedSeriesId = null;
     }
 

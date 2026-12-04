@@ -65,11 +65,21 @@ public sealed class MediaIdentificationService
         proposal.SuggestedTitle = NormalizeOptional(edit.Title);
         proposal.SuggestedReleaseYear = edit.ReleaseYear;
         proposal.SuggestedWorkType = edit.WorkType;
-        proposal.SuggestedSeriesTitle = NormalizeOptional(edit.SeriesTitle);
-        proposal.SuggestedSeasonNumber = edit.SeasonNumber;
-        proposal.SuggestedSeasonKind = edit.SeasonKind;
-        proposal.SuggestedEpisodeNumber = edit.EpisodeNumber;
-        proposal.SuggestedEpisodeType = edit.EpisodeType;
+        proposal.SuggestedSeriesTitle = edit.WorkType == WorkType.Movie
+            ? null
+            : NormalizeOptional(edit.SeriesTitle);
+        proposal.SuggestedSeasonNumber = edit.WorkType == WorkType.Movie
+            ? null
+            : edit.SeasonNumber;
+        proposal.SuggestedSeasonKind = edit.WorkType == WorkType.Movie
+            ? null
+            : edit.SeasonKind;
+        proposal.SuggestedEpisodeNumber = edit.WorkType == WorkType.Movie
+            ? null
+            : edit.EpisodeNumber;
+        proposal.SuggestedEpisodeType = edit.WorkType == WorkType.Movie
+            ? null
+            : edit.EpisodeType;
         proposal.AmbiguousFieldsJson = "[]";
         proposal.IsManuallyEdited = true;
         proposal.Status = MediaIdentificationStatus.NeedsReview;
@@ -161,14 +171,10 @@ public sealed class MediaIdentificationService
     private static void ValidateEdit(MediaIdentificationEditDto edit)
     {
         ArgumentNullException.ThrowIfNull(edit);
-        if (string.IsNullOrWhiteSpace(edit.Title))
-        {
-            throw new MediaIdentificationValidationException("A title is required.");
-        }
 
         if (edit.ReleaseYear is <= 0
-            || edit.SeasonNumber is < 0
-            || edit.EpisodeNumber is <= 0)
+            || edit.WorkType != WorkType.Movie
+                && (edit.SeasonNumber is < 0 || edit.EpisodeNumber is <= 0))
         {
             throw new MediaIdentificationValidationException(
                 "Year, season and episode numbers must be valid positive values.");
@@ -181,22 +187,16 @@ public sealed class MediaIdentificationService
                 "A video file can only be identified as a movie or an episode.");
         }
 
-        if (edit.EpisodeType is not null && !Enum.IsDefined(edit.EpisodeType.Value))
+        if (edit.WorkType != WorkType.Movie
+            && edit.EpisodeType is not null
+            && !Enum.IsDefined(edit.EpisodeType.Value))
         {
             throw new MediaIdentificationValidationException("Episode type is invalid.");
         }
 
-        ValidateSeason(edit.SeasonKind, edit.SeasonNumber);
-
-        var hasEpisodeDetails = edit.SeriesTitle is not null
-            || edit.SeasonKind is not null
-            || edit.SeasonNumber is not null
-            || edit.EpisodeNumber is not null
-            || edit.EpisodeType is not null;
-        if (edit.WorkType == WorkType.Movie && hasEpisodeDetails)
+        if (edit.WorkType != WorkType.Movie)
         {
-            throw new MediaIdentificationValidationException(
-                "A movie cannot have series, season or episode details.");
+            ValidateSeason(edit.SeasonKind, edit.SeasonNumber);
         }
 
         if (edit.WorkType == WorkType.Episode)
@@ -215,6 +215,7 @@ public sealed class MediaIdentificationService
         }
 
         if (edit.WorkType is not WorkType.Episode
+            and not WorkType.Movie
             && (edit.SeasonKind is not null || edit.SeasonNumber is not null
                 || edit.EpisodeType is not null))
         {

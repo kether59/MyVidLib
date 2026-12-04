@@ -440,7 +440,7 @@ public sealed class MediaIdentificationTests
     }
 
     [Fact]
-    public async Task UpdateProposal_RejectsInconsistentWorkTypeAndKeepsCorrectionsUnresolved()
+    public async Task UpdateProposal_AllowsBlankTitleButMovieCreationStillRequiresOne()
     {
         await using var connection = await OpenConnectionAsync();
         await using var context = CreateContext(connection);
@@ -452,37 +452,106 @@ public sealed class MediaIdentificationTests
         await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
         var proposal = await context.MediaIdentificationProposals.SingleAsync();
 
-        await Assert.ThrowsAsync<MediaIdentificationValidationException>(() =>
-            service.UpdateProposalAsync(
-                proposal.Id,
-                new MediaIdentificationEditDto(
-                    "Corrected",
-                    null,
-                    WorkType.Movie,
-                    null,
-                    null,
-                    null,
-                    1,
-                    null),
-                CancellationToken.None));
+        await service.UpdateProposalAsync(
+            proposal.Id,
+            new MediaIdentificationEditDto(
+                "  ",
+                null,
+                WorkType.Episode,
+                "Example series",
+                2,
+                SeasonKind.Normal,
+                1,
+                EpisodeType.Standard),
+            CancellationToken.None);
+
+        Assert.Null(proposal.SuggestedTitle);
+        Assert.Equal(WorkType.Episode, proposal.SuggestedWorkType);
+        Assert.Equal("Example series", proposal.SuggestedSeriesTitle);
+        Assert.Equal(2, proposal.SuggestedSeasonNumber);
+        Assert.Equal(SeasonKind.Normal, proposal.SuggestedSeasonKind);
+        Assert.Equal(1, proposal.SuggestedEpisodeNumber);
+        Assert.Equal(EpisodeType.Standard, proposal.SuggestedEpisodeType);
+        Assert.Equal(MediaIdentificationStatus.NeedsReview, proposal.Status);
 
         await service.UpdateProposalAsync(
             proposal.Id,
             new MediaIdentificationEditDto(
-                "Corrected",
+                "  ",
                 null,
                 WorkType.Movie,
-                null,
-                null,
-                null,
-                null,
-                null),
+                "Stale series",
+                2,
+                SeasonKind.Normal,
+                1,
+                EpisodeType.Standard),
             CancellationToken.None);
 
-        Assert.Equal("Corrected", proposal.SuggestedTitle);
+        Assert.Null(proposal.SuggestedTitle);
+        Assert.Null(proposal.SuggestedSeriesTitle);
+        Assert.Null(proposal.SuggestedSeasonNumber);
+        Assert.Null(proposal.SuggestedSeasonKind);
+        Assert.Null(proposal.SuggestedEpisodeNumber);
+        Assert.Null(proposal.SuggestedEpisodeType);
+        Assert.Equal(WorkType.Movie, proposal.SuggestedWorkType);
         Assert.True(proposal.IsManuallyEdited);
         Assert.Equal(MediaIdentificationStatus.NeedsReview, proposal.Status);
         Assert.Null(proposal.ResolvedMediaWorkId);
+
+        await Assert.ThrowsAsync<MediaIdentificationValidationException>(() =>
+            service.CreateMovieAndAssociateAsync(proposal.Id, CancellationToken.None));
+
+        Assert.Empty(await context.MediaWorks.ToArrayAsync());
+        Assert.Empty(await context.MediaFileAssignments.ToArrayAsync());
+        Assert.Equal(MediaIdentificationStatus.NeedsReview, proposal.Status);
+    }
+
+    [Fact]
+    public async Task UpdateProposal_CorrectingAmbiguousEpisodeToMovieClearsEpisodeMetadata()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var root = await AddRootAsync(context);
+        context.MediaFiles.Add(CreateFile(root.Id, "Naruto Shippuden 145.mkv",
+            @"Anime\Naruto Shippuden 145.mkv"));
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+        await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
+        var proposal = await context.MediaIdentificationProposals.SingleAsync();
+
+        Assert.Equal(MediaIdentificationStatus.NeedsReview, proposal.Status);
+        Assert.Equal(WorkType.Episode, proposal.SuggestedWorkType);
+        Assert.Null(proposal.SuggestedTitle);
+
+        await service.UpdateProposalAsync(
+            proposal.Id,
+            new MediaIdentificationEditDto(
+                "Naruto Shippuden",
+                null,
+                WorkType.Movie,
+                "Naruto Shippuden",
+                null,
+                SeasonKind.Unknown,
+                145,
+                EpisodeType.Standard),
+            CancellationToken.None);
+
+        Assert.Equal(WorkType.Movie, proposal.SuggestedWorkType);
+        Assert.Null(proposal.SuggestedSeriesTitle);
+        Assert.Null(proposal.SuggestedSeasonNumber);
+        Assert.Null(proposal.SuggestedSeasonKind);
+        Assert.Null(proposal.SuggestedEpisodeNumber);
+        Assert.Null(proposal.SuggestedEpisodeType);
+        Assert.Equal(MediaIdentificationStatus.NeedsReview, proposal.Status);
+
+        await service.CreateMovieAndAssociateAsync(proposal.Id, CancellationToken.None);
+
+        Assert.Equal("Naruto Shippuden", (await context.MediaWorks.OfType<Movie>().SingleAsync()).Title);
+        Assert.Empty(await context.MediaWorks.OfType<Episode>().ToArrayAsync());
+        Assert.Empty(await context.Seasons.ToArrayAsync());
+        Assert.Equal(MediaIdentificationStatus.Accepted, proposal.Status);
+        Assert.Single(await context.MediaFileAssignments.ToArrayAsync());
     }
 
     [Fact]

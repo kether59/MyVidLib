@@ -45,7 +45,7 @@
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0">
-            <Button Content="Analyze newly indexed files"
+            <Button Content="Analyze new or outdated proposals"
                     Command="{Binding AnalyzeNewFilesCommand}"
                     IsEnabled="{Binding IsBusy, Converter={StaticResource InvertBooleanConverter}}"/>
             <Button Content="Refresh"

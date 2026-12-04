@@ -37,6 +37,79 @@ public sealed class MediaIdentificationTests
     }
 
     [Fact]
+    public async Task AnalyzeNewFiles_RefreshesOutdatedUneditedProposals()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var root = await AddRootAsync(context);
+        var file = CreateFile(root.Id, "The.Office.US.S02E03.1080p.mkv",
+            @"The Office\Season 2\The.Office.US.S02E03.1080p.mkv");
+        var proposal = new MediaIdentificationProposal
+        {
+            Id = Guid.NewGuid(),
+            MediaFileId = file.Id,
+            SuggestedTitle = "The Office US",
+            SuggestedWorkType = WorkType.Episode,
+            Status = MediaIdentificationStatus.Proposed,
+            EvidenceJson = "[]",
+            AmbiguousFieldsJson = "[]",
+            ParserVersion = "1",
+            CreatedAt = DateTime.UtcNow,
+            LastAnalyzedAt = DateTime.UtcNow
+        };
+        context.MediaFiles.Add(file);
+        context.MediaIdentificationProposals.Add(proposal);
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+
+        var analyzed = await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
+
+        Assert.Equal(1, analyzed);
+        Assert.Null(proposal.SuggestedTitle);
+        Assert.Equal("The Office", proposal.SuggestedSeriesTitle);
+        Assert.Equal(LocalMediaNameParser.Version, proposal.ParserVersion);
+        Assert.Equal(MediaIdentificationStatus.NeedsReview, proposal.Status);
+        Assert.Single(await context.MediaIdentificationProposals.ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task AnalyzeNewFiles_DoesNotOverwriteManuallyEditedOutdatedProposals()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var root = await AddRootAsync(context);
+        var file = CreateFile(root.Id, "The.Office.US.S02E03.1080p.mkv",
+            @"The Office\Season 2\The.Office.US.S02E03.1080p.mkv");
+        var proposal = new MediaIdentificationProposal
+        {
+            Id = Guid.NewGuid(),
+            MediaFileId = file.Id,
+            SuggestedTitle = "Manually corrected title",
+            SuggestedWorkType = WorkType.Episode,
+            Status = MediaIdentificationStatus.NeedsReview,
+            EvidenceJson = "[]",
+            AmbiguousFieldsJson = "[]",
+            ParserVersion = "1",
+            IsManuallyEdited = true,
+            CreatedAt = DateTime.UtcNow,
+            LastAnalyzedAt = DateTime.UtcNow
+        };
+        context.MediaFiles.Add(file);
+        context.MediaIdentificationProposals.Add(proposal);
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+
+        var analyzed = await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
+
+        Assert.Equal(0, analyzed);
+        Assert.Equal("Manually corrected title", proposal.SuggestedTitle);
+        Assert.Equal("1", proposal.ParserVersion);
+        Assert.True(proposal.IsManuallyEdited);
+    }
+
+    [Fact]
     public async Task RejectProposal_PreservesPhysicalFileAndDoesNotCreateAnAssociation()
     {
         await using var connection = await OpenConnectionAsync();

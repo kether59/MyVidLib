@@ -18,14 +18,21 @@ public sealed class EfMediaIdentificationRepository : IMediaIdentificationReposi
         _timeProvider = timeProvider;
     }
 
-    public async Task<IReadOnlyList<MediaFileIdentificationInputDto>> GetFilesWithoutProposalsAsync(
+    public async Task<IReadOnlyList<MediaFileIdentificationInputDto>> GetFilesNeedingAnalysisAsync(
         int count,
         CancellationToken cancellationToken)
     {
         return await _context.MediaFiles
             .AsNoTracking()
-            .Where(file => !_context.MediaIdentificationProposals
-                .Any(proposal => proposal.MediaFileId == file.Id))
+            .Where(file =>
+                !_context.MediaIdentificationProposals
+                    .Any(proposal => proposal.MediaFileId == file.Id)
+                || _context.MediaIdentificationProposals.Any(proposal =>
+                    proposal.MediaFileId == file.Id
+                    && proposal.ParserVersion != LocalMediaNameParser.Version
+                    && !proposal.IsManuallyEdited
+                    && proposal.Status != MediaIdentificationStatus.Accepted
+                    && proposal.Status != MediaIdentificationStatus.Rejected))
             .OrderBy(file => file.Id)
             .Take(count)
             .Select(file => new MediaFileIdentificationInputDto(

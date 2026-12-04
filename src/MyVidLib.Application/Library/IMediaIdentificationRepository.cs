@@ -4,7 +4,7 @@ namespace MyVidLib.Application.Library;
 
 public interface IMediaIdentificationRepository
 {
-    Task<IReadOnlyList<MediaFileIdentificationInputDto>> GetFilesWithoutProposalsAsync(
+    Task<IReadOnlyList<MediaFileIdentificationInputDto>> GetFilesNeedingAnalysisAsync(
         int count,
         CancellationToken cancellationToken);
 

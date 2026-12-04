@@ -55,7 +55,7 @@ Les builds signalent des avis NU1902/NU1903 sur des dépendances NuGet préexist
 - Compilation WPF : réussie
 - Tests Domain : 11 réussis
 - Tests Application : 13 réussis
-- Tests Infrastructure : 56 réussis
+- Tests Infrastructure : 58 réussis
 - Migrations EF Core : aucun changement de modèle en attente
 - Démarrage WPF : non vérifié pour M1.4
 - Date : 2026-12-04

@@ -39,7 +39,7 @@ public sealed class MediaIdentificationService
     {
         ValidateCount(count);
         var files = await _repository
-            .GetFilesWithoutProposalsAsync(count, cancellationToken)
+            .GetFilesNeedingAnalysisAsync(count, cancellationToken)
             .ConfigureAwait(false);
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var proposals = files.Select(file =>

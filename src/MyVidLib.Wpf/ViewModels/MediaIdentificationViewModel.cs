@@ -137,7 +137,7 @@ public partial class MediaIdentificationViewModel : ObservableObject
                     .AnalyzeNewFilesAsync(1000, cancellationToken)
                     .ConfigureAwait(true);
                 await RefreshCoreAsync(cancellationToken).ConfigureAwait(true);
-                StatusMessage = $"{analyzedCount} new file(s) analyzed.";
+                StatusMessage = $"{analyzedCount} new or outdated proposal(s) analyzed.";
             },
             "Unable to analyze indexed files.",
             cancellationToken);

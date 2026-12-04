@@ -33,6 +33,8 @@ Les missions M1.5 à M8 restent non commencées.
 
 Identification locale à partir des noms et dossiers, propositions persistées, revue et résolution explicites. Aucune association ou œuvre n'est créée par le parsing; les doublons de fichiers non identifiés sont reportés. Tests Domain, Application et Infrastructure réussis; build WPF réussi. L'interface WPF n'a pas encore été vérifiée au runtime. Ne pas marquer M1.4 terminée avant revue et validation du propriétaire.
 
+Correctif de revue M1.4 : le titre d'épisode reste absent si le nom de fichier ne le fournit pas; les titres de série et d'épisode sont séparés. Les dossiers `Season N` et `Saison N` sont reconnus, et une saison inconnue utilise le type technique `Unknown`. Les propositions corrigées restent `NeedsReview` jusqu'à une association ou une création explicitement demandée. La migration M1.4 conserve les anciennes associations dans `MediaFileAssignments` avant de retirer `MediaFiles.MediaWorkId`, avec une vérification qui fait échouer la migration si une association active correspondante n'a pas été conservée.
+
 ## Architecture actuelle
 
 Clean Architecture. La gestion des sources et le scan récursif sont implémentés dans Domain, Application, Infrastructure et WPF.
@@ -51,9 +53,9 @@ Les builds signalent des avis NU1902/NU1903 sur des dépendances NuGet préexist
 ## Dernière validation
 
 - Compilation WPF : réussie
-- Tests Domain : 6 réussis
+- Tests Domain : 11 réussis
 - Tests Application : 13 réussis
-- Tests Infrastructure : 49 réussis
+- Tests Infrastructure : 56 réussis
 - Migrations EF Core : aucun changement de modèle en attente
 - Démarrage WPF : non vérifié pour M1.4
 - Date : 2026-12-04

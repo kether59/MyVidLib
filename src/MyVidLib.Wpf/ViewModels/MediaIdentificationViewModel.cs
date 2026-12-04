@@ -28,6 +28,9 @@ public partial class MediaIdentificationViewModel : ObservableObject
     private Guid? _selectedWorkId;
 
     [ObservableProperty]
+    private bool _selectedWorkHasActivePrimary;
+
+    [ObservableProperty]
     private Guid? _selectedSeriesId;
 
     [ObservableProperty]
@@ -63,6 +66,9 @@ public partial class MediaIdentificationViewModel : ObservableObject
     [ObservableProperty]
     private string _warningMessage = string.Empty;
 
+    [ObservableProperty]
+    private string _ambiguitySummary = string.Empty;
+
     public IReadOnlyList<WorkType> WorkTypes { get; } = [WorkType.Movie, WorkType.Episode];
     public IReadOnlyList<SeasonKind> SeasonKinds { get; } =
         [SeasonKind.Normal, SeasonKind.Special, SeasonKind.Unknown];
@@ -81,10 +87,14 @@ public partial class MediaIdentificationViewModel : ObservableObject
     {
         if (value is null)
         {
+            AmbiguitySummary = string.Empty;
             ResetEditor();
             return;
         }
 
+        AmbiguitySummary = string.Join(
+            ", ",
+            value.AmbiguousFields.Select(DescribeAmbiguousField));
         TitleText = value.SuggestedTitle ?? string.Empty;
         SeriesTitleText = value.SuggestedSeriesTitle ?? string.Empty;
         ReleaseYear = value.SuggestedReleaseYear;
@@ -96,6 +106,12 @@ public partial class MediaIdentificationViewModel : ObservableObject
         SelectedWorkId = null;
         SelectedSeriesId = null;
     }
+
+    partial void OnSelectedWorkIdChanged(Guid? value) =>
+        UpdateSelectedWorkAvailability(value);
+
+    partial void OnWorksChanged(ObservableCollection<MediaWorkOptionDto> value) =>
+        UpdateSelectedWorkAvailability(SelectedWorkId);
 
     [RelayCommand]
     private Task RefreshAsync(CancellationToken cancellationToken) =>
@@ -314,4 +330,22 @@ public partial class MediaIdentificationViewModel : ObservableObject
         SelectedWorkId = null;
         SelectedSeriesId = null;
     }
+
+    private void UpdateSelectedWorkAvailability(Guid? workId) =>
+        SelectedWorkHasActivePrimary = workId is Guid id
+            && Works.Any(work => work.Id == id && work.HasActivePrimary);
+
+    private static string DescribeAmbiguousField(string field) =>
+        field switch
+        {
+            nameof(MediaIdentificationProposal.SuggestedTitle) => "episode/work title",
+            nameof(MediaIdentificationProposal.SuggestedReleaseYear) => "release year",
+            nameof(MediaIdentificationProposal.SuggestedWorkType) => "work type",
+            nameof(MediaIdentificationProposal.SuggestedSeriesTitle) => "series title",
+            nameof(MediaIdentificationProposal.SuggestedSeasonNumber) => "season number",
+            nameof(MediaIdentificationProposal.SuggestedSeasonKind) => "season kind",
+            nameof(MediaIdentificationProposal.SuggestedEpisodeNumber) => "episode number",
+            nameof(MediaIdentificationProposal.SuggestedEpisodeType) => "episode type",
+            _ => field
+        };
 }

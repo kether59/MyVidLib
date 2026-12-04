@@ -25,7 +25,7 @@ public sealed class MediaIdentificationTests
         var proposal = await context.MediaIdentificationProposals.SingleAsync();
 
         Assert.Equal(1, analyzed);
-        Assert.Equal(MediaIdentificationStatus.Proposed, proposal.Status);
+        Assert.Equal(MediaIdentificationStatus.NeedsReview, proposal.Status);
         Assert.Equal(WorkType.Episode, proposal.SuggestedWorkType);
         Assert.Equal("The Office", proposal.SuggestedSeriesTitle);
         Assert.Equal(2, proposal.SuggestedSeasonNumber);
@@ -157,6 +157,262 @@ public sealed class MediaIdentificationTests
     }
 
     [Fact]
+    public async Task CreateEpisode_UsesExistingSeriesAndReusesItsSeason()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var root = await AddRootAsync(context);
+        var series = await AddSeriesAsync(context, "Existing series");
+        var season = new Season
+        {
+            Id = Guid.NewGuid(),
+            SeriesWorkId = series.Id,
+            SeasonKind = SeasonKind.Normal,
+            SeasonNumber = 1,
+            SortOrder = 0,
+            Title = "Season 1",
+            CreatedAt = DateTime.UtcNow
+        };
+        context.Seasons.Add(season);
+        context.MediaFiles.Add(CreateFile(root.Id, "Show.S01E02.New.mkv",
+            @"Existing series\Season 1\Show.S01E02.New.mkv"));
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+        await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
+        var proposal = await context.MediaIdentificationProposals.SingleAsync();
+
+        await service.CreateEpisodeAndAssociateAsync(
+            proposal.Id,
+            new NewEpisodeResolutionDto(
+                "New",
+                series.Id,
+                null,
+                SeasonKind.Normal,
+                1,
+                2,
+                EpisodeType.Standard),
+            CancellationToken.None);
+
+        var episode = await context.MediaWorks.OfType<Episode>().SingleAsync();
+        Assert.Equal(series.Id, episode.SeriesWorkId);
+        Assert.Equal(season.Id, episode.SeasonId);
+        Assert.Single(await context.Seasons.ToArrayAsync());
+        Assert.Equal(MediaIdentificationStatus.Accepted, proposal.Status);
+    }
+
+    [Fact]
+    public async Task CreateEpisode_CreatesSeriesExplicitlyWhenRequested()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var root = await AddRootAsync(context);
+        context.MediaFiles.Add(CreateFile(root.Id, "unidentified.mkv", "unidentified.mkv"));
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+        await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
+        var proposal = await context.MediaIdentificationProposals.SingleAsync();
+
+        await service.CreateEpisodeAndAssociateAsync(
+            proposal.Id,
+            new NewEpisodeResolutionDto(
+                "First episode",
+                null,
+                "Explicit series",
+                SeasonKind.Unknown,
+                null,
+                null,
+                EpisodeType.Standard),
+            CancellationToken.None);
+
+        var series = await context.MediaWorks.OfType<Series>().SingleAsync();
+        var episode = await context.MediaWorks.OfType<Episode>().SingleAsync();
+        Assert.Equal("Explicit series", series.Title);
+        Assert.Equal(series.Id, episode.SeriesWorkId);
+        Assert.Equal(SeasonKind.Unknown, (await context.Seasons.SingleAsync()).SeasonKind);
+        Assert.Single(await context.MediaFileAssignments.ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task CreateEpisode_WithSpecialOavUsesSeasonZero()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var root = await AddRootAsync(context);
+        context.MediaFiles.Add(CreateFile(root.Id, "Show.OAV.mkv", @"Show\Show.OAV.mkv"));
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+        await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
+        var proposal = await context.MediaIdentificationProposals.SingleAsync();
+
+        await service.CreateEpisodeAndAssociateAsync(
+            proposal.Id,
+            new NewEpisodeResolutionDto(
+                "OVA",
+                null,
+                "Show",
+                SeasonKind.Special,
+                0,
+                null,
+                EpisodeType.OAV),
+            CancellationToken.None);
+
+        var season = await context.Seasons.SingleAsync();
+        var episode = await context.MediaWorks.OfType<Episode>().SingleAsync();
+        Assert.Equal(SeasonKind.Special, season.SeasonKind);
+        Assert.Equal(0, season.SeasonNumber);
+        Assert.Equal(season.Id, episode.SeasonId);
+        Assert.Equal(EpisodeType.OAV, episode.EpisodeType);
+    }
+
+    [Fact]
+    public async Task CreateEpisode_WithUsedEpisodeNumberFailsWithoutCreatingAnotherEpisode()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var root = await AddRootAsync(context);
+        var series = await AddSeriesAsync(context, "Existing series");
+        var season = new Season
+        {
+            Id = Guid.NewGuid(),
+            SeriesWorkId = series.Id,
+            SeasonKind = SeasonKind.Normal,
+            SeasonNumber = 1,
+            SortOrder = 0,
+            Title = "Season 1",
+            CreatedAt = DateTime.UtcNow
+        };
+        var existingEpisode = new Episode
+        {
+            Id = Guid.NewGuid(),
+            WorkType = WorkType.Episode,
+            SeriesWorkId = series.Id,
+            SeasonId = season.Id,
+            InternalEpisodeNumber = 4,
+            EpisodeType = EpisodeType.Standard,
+            Title = "Existing episode",
+            CatalogueStatus = CatalogueStatus.Unknown,
+            CreatedAt = DateTime.UtcNow
+        };
+        context.Seasons.Add(season);
+        context.MediaWorks.Add(existingEpisode);
+        context.MediaFiles.Add(CreateFile(root.Id, "unidentified.mkv", "unidentified.mkv"));
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+        await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
+        var proposal = await context.MediaIdentificationProposals.SingleAsync();
+
+        await Assert.ThrowsAsync<MediaIdentificationConflictException>(() =>
+            service.CreateEpisodeAndAssociateAsync(
+                proposal.Id,
+                new NewEpisodeResolutionDto(
+                    "Duplicate",
+                    series.Id,
+                    null,
+                    SeasonKind.Normal,
+                    1,
+                    4,
+                    EpisodeType.Standard),
+                CancellationToken.None));
+
+        Assert.Single(await context.MediaWorks.OfType<Episode>().ToArrayAsync());
+        Assert.Empty(await context.MediaFileAssignments.ToArrayAsync());
+        Assert.NotEqual(MediaIdentificationStatus.Accepted, proposal.Status);
+    }
+
+    [Fact]
+    public async Task CreateEpisode_WhenAssignmentInsertFailsRollsBackAllCreatedData()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var root = await AddRootAsync(context);
+        context.MediaFiles.Add(CreateFile(root.Id, "unidentified.mkv", "unidentified.mkv"));
+        await context.SaveChangesAsync();
+        await context.Database.ExecuteSqlRawAsync(
+            """
+            CREATE TRIGGER "TR_Test_FailAssignmentInsert"
+            BEFORE INSERT ON "MediaFileAssignments"
+            BEGIN
+                SELECT RAISE(ABORT, 'test assignment failure');
+            END;
+            """);
+        var service = CreateService(context);
+        await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
+        var proposal = await context.MediaIdentificationProposals.SingleAsync();
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            service.CreateEpisodeAndAssociateAsync(
+                proposal.Id,
+                new NewEpisodeResolutionDto(
+                    "New episode",
+                    null,
+                    "New series",
+                    SeasonKind.Normal,
+                    1,
+                    1,
+                    EpisodeType.Standard),
+                CancellationToken.None));
+
+        context.ChangeTracker.Clear();
+        Assert.Empty(await context.MediaWorks.ToArrayAsync());
+        Assert.Empty(await context.Seasons.ToArrayAsync());
+        Assert.Empty(await context.MediaFileAssignments.ToArrayAsync());
+        Assert.Equal(
+            MediaIdentificationStatus.NeedsReview,
+            (await context.MediaIdentificationProposals.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task UpdateProposal_RejectsInconsistentWorkTypeAndKeepsCorrectionsUnresolved()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var context = CreateContext(connection);
+        await context.Database.MigrateAsync();
+        var root = await AddRootAsync(context);
+        context.MediaFiles.Add(CreateFile(root.Id, "unidentified.mkv", "unidentified.mkv"));
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+        await service.AnalyzeNewFilesAsync(10, CancellationToken.None);
+        var proposal = await context.MediaIdentificationProposals.SingleAsync();
+
+        await Assert.ThrowsAsync<MediaIdentificationValidationException>(() =>
+            service.UpdateProposalAsync(
+                proposal.Id,
+                new MediaIdentificationEditDto(
+                    "Corrected",
+                    null,
+                    WorkType.Movie,
+                    null,
+                    null,
+                    null,
+                    1,
+                    null),
+                CancellationToken.None));
+
+        await service.UpdateProposalAsync(
+            proposal.Id,
+            new MediaIdentificationEditDto(
+                "Corrected",
+                null,
+                WorkType.Movie,
+                null,
+                null,
+                null,
+                null,
+                null),
+            CancellationToken.None);
+
+        Assert.Equal("Corrected", proposal.SuggestedTitle);
+        Assert.True(proposal.IsManuallyEdited);
+        Assert.Equal(MediaIdentificationStatus.NeedsReview, proposal.Status);
+        Assert.Null(proposal.ResolvedMediaWorkId);
+    }
+
+    [Fact]
     public async Task AssociateWithExistingWork_RejectsSeriesAsDirectFileTarget()
     {
         await using var connection = await OpenConnectionAsync();
@@ -243,6 +499,23 @@ public sealed class MediaIdentificationTests
         return new MediaIdentificationService(
             new EfMediaIdentificationRepository(context, TimeProvider.System),
             TimeProvider.System);
+    }
+
+    private static async Task<Series> AddSeriesAsync(
+        MyVidLibDbContext context,
+        string title)
+    {
+        var series = new Series
+        {
+            Id = Guid.NewGuid(),
+            WorkType = WorkType.Series,
+            Title = title,
+            CatalogueStatus = CatalogueStatus.Unknown,
+            CreatedAt = DateTime.UtcNow
+        };
+        context.MediaWorks.Add(series);
+        await context.SaveChangesAsync();
+        return series;
     }
 
     private static async Task<MediaRoot> AddRootAsync(MyVidLibDbContext context)

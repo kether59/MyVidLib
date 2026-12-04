@@ -20,7 +20,7 @@ public sealed record LocalMediaIdentificationResult(
 /// </summary>
 public static class LocalMediaNameParser
 {
-    public const string Version = "1";
+    public const string Version = "2";
 
     private static readonly Regex SeasonEpisodePattern = new(
         @"(?<![A-Za-z0-9])S(?<season>\d{1,2})[ ._-]*E(?<episode>\d{1,3})(?!\d)",
@@ -29,7 +29,7 @@ public static class LocalMediaNameParser
         @"(?<!\d)(?<season>\d{1,2})x(?<episode>\d{1,3})(?!\d)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex SeasonFolderPattern = new(
-        @"(?:^|[\\/])Season[ ._-]*(?<season>\d{1,2})(?:[\\/]|$)",
+        @"(?:^|[\\/])(?:Season|Saison)[ ._-]*(?<season>\d{1,2})(?:[\\/]|$)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex YearPattern = new(
         @"(?<!\d)(?<year>(?:19|20)\d{2})(?!\d)",
@@ -81,17 +81,28 @@ public static class LocalMediaNameParser
                 ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedSeasonNumber));
                 ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedSeasonKind));
                 season = -1;
-                seasonKind = null;
+                seasonKind = SeasonKind.Unknown;
             }
 
-            var title = CleanTitle(stem[..seasonEpisodeMatch.Index]);
+            var title = CleanTitle(stem[(seasonEpisodeMatch.Index + seasonEpisodeMatch.Length)..]);
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                title = null;
+                ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedTitle));
+            }
+
             var evidence = new List<string> { "season-episode-pattern" };
             if (seasonFromFolder.HasValue)
             {
                 evidence.Add("season-folder");
             }
 
-            if (string.IsNullOrWhiteSpace(GetSeriesTitle(relativePath)))
+            var seriesTitle = GetSeriesTitle(relativePath);
+            if (seriesTitle is null)
+            {
+                ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedSeriesTitle));
+            }
+            else if (!seasonFolderMatch.Success)
             {
                 ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedSeriesTitle));
             }
@@ -100,7 +111,7 @@ public static class LocalMediaNameParser
                 title,
                 null,
                 WorkType.Episode,
-                GetSeriesTitle(relativePath),
+                seriesTitle,
                 season >= 0 ? season : null,
                 seasonKind,
                 episode,
@@ -115,8 +126,21 @@ public static class LocalMediaNameParser
         {
             var marker = oavMatch.Success ? oavMatch : specialMatch;
             var title = CleanTitle(stem.Remove(marker.Index, marker.Length));
+            var seriesTitle = GetSeriesTitle(relativePath);
+            if (string.IsNullOrWhiteSpace(title)
+                || seriesTitle is not null
+                    && string.Equals(title, seriesTitle, StringComparison.OrdinalIgnoreCase))
+            {
+                title = null;
+            }
+
             var episodeType = oavMatch.Success ? EpisodeType.OAV : EpisodeType.Special;
             var ambiguities = new List<string>();
+            if (title is null)
+            {
+                ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedTitle));
+            }
+
             if (!oavMatch.Success)
             {
                 ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedWorkType));
@@ -125,8 +149,11 @@ public static class LocalMediaNameParser
             }
 
             ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedSeasonNumber));
-            var seriesTitle = GetSeriesTitle(relativePath);
             if (seriesTitle is null)
+            {
+                ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedSeriesTitle));
+            }
+            else if (!seasonFolderMatch.Success)
             {
                 ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedSeriesTitle));
             }
@@ -168,28 +195,30 @@ public static class LocalMediaNameParser
         var trailingNumberMatch = TrailingNumberPattern.Match(cleanedStem);
         if (trailingNumberMatch.Success)
         {
-            var title = CleanTitle(cleanedStem[..trailingNumberMatch.Index]);
+            var seriesTitle = GetSeriesTitle(relativePath);
             var ambiguities = new List<string>
             {
                 nameof(MediaIdentificationProposal.SuggestedWorkType),
+                nameof(MediaIdentificationProposal.SuggestedTitle),
                 nameof(MediaIdentificationProposal.SuggestedEpisodeType),
                 nameof(MediaIdentificationProposal.SuggestedSeasonNumber),
-                nameof(MediaIdentificationProposal.SuggestedSeriesTitle)
+                nameof(MediaIdentificationProposal.SuggestedSeasonKind)
             };
+            ambiguities.Add(nameof(MediaIdentificationProposal.SuggestedSeriesTitle));
 
             return Result(
-                title,
                 null,
                 null,
+                WorkType.Episode,
+                seriesTitle,
                 null,
-                null,
-                null,
+                SeasonKind.Unknown,
                 int.Parse(
                     trailingNumberMatch.Groups["episode"].Value,
                     System.Globalization.CultureInfo.InvariantCulture),
                 null,
                 ambiguities,
-                ["trailing-number-possible-episode"]);
+                ["trailing-number-possible-episode", "season-unknown"]);
         }
 
         var genericAmbiguities = string.IsNullOrWhiteSpace(cleanedStem)
@@ -278,17 +307,33 @@ public static class LocalMediaNameParser
             return null;
         }
 
+        var directorySegments = segments[..^1];
         var seasonIndex = Array.FindIndex(
-            segments,
+            directorySegments,
             segment => SeasonFolderPattern.IsMatch($"\\{segment}\\"));
-        if (seasonIndex < 0)
+        if (seasonIndex >= 0)
         {
-            return null;
+            return seasonIndex > 0
+                ? CleanFolderTitle(directorySegments[seasonIndex - 1])
+                : null;
         }
 
-        var seriesSegmentIndex = seasonIndex - 1;
-        return seriesSegmentIndex < 0
-            ? null
-            : CleanTitle(segments[seriesSegmentIndex]);
+        var parent = directorySegments[^1];
+        return IsGenericContainer(parent) ? null : CleanFolderTitle(parent);
     }
+
+    private static string? CleanFolderTitle(string value)
+    {
+        var title = CleanTitle(value);
+        return string.IsNullOrWhiteSpace(title) || IsGenericContainer(title) ? null : title;
+    }
+
+    private static bool IsGenericContainer(string value) =>
+        value.Equals("Anime", StringComparison.OrdinalIgnoreCase)
+        || value.Equals("Animes", StringComparison.OrdinalIgnoreCase)
+        || value.Equals("TV", StringComparison.OrdinalIgnoreCase)
+        || value.Equals("Series", StringComparison.OrdinalIgnoreCase)
+        || value.Equals("Shows", StringComparison.OrdinalIgnoreCase)
+        || value.Equals("Movies", StringComparison.OrdinalIgnoreCase)
+        || value.Equals("Films", StringComparison.OrdinalIgnoreCase);
 }

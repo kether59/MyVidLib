@@ -187,6 +187,40 @@ public sealed class MediaIdentificationService
         }
 
         ValidateSeason(edit.SeasonKind, edit.SeasonNumber);
+
+        var hasEpisodeDetails = edit.SeriesTitle is not null
+            || edit.SeasonKind is not null
+            || edit.SeasonNumber is not null
+            || edit.EpisodeNumber is not null
+            || edit.EpisodeType is not null;
+        if (edit.WorkType == WorkType.Movie && hasEpisodeDetails)
+        {
+            throw new MediaIdentificationValidationException(
+                "A movie cannot have series, season or episode details.");
+        }
+
+        if (edit.WorkType == WorkType.Episode)
+        {
+            if (edit.ReleaseYear is not null)
+            {
+                throw new MediaIdentificationValidationException(
+                    "An episode cannot have a release year.");
+            }
+
+            if (edit.SeasonKind is null || edit.EpisodeType is null)
+            {
+                throw new MediaIdentificationValidationException(
+                    "An episode requires a season kind and episode type.");
+            }
+        }
+
+        if (edit.WorkType is not WorkType.Episode
+            && (edit.SeasonKind is not null || edit.SeasonNumber is not null
+                || edit.EpisodeType is not null))
+        {
+            throw new MediaIdentificationValidationException(
+                "Season and episode details require the Episode work type.");
+        }
     }
 
     private static void ValidateEpisodeResolution(NewEpisodeResolutionDto resolution)
@@ -225,13 +259,9 @@ public sealed class MediaIdentificationService
 
     private static void ValidateSeason(SeasonKind? seasonKind, int? seasonNumber)
     {
-        if (seasonKind is null)
-        {
-            return;
-        }
-
         var valid = seasonKind switch
         {
+            null => seasonNumber is null,
             SeasonKind.Normal => seasonNumber is > 0,
             SeasonKind.Special => seasonNumber == 0,
             SeasonKind.Unknown => seasonNumber is null,

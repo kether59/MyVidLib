@@ -27,6 +27,14 @@
             <Setter Property="Padding" Value="6"/>
             <Setter Property="Margin" Value="0,2,12,8"/>
         </Style>
+        <Style x:Key="ActivePrimaryNoticeStyle" TargetType="TextBlock">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedWorkHasActivePrimary}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
     <Grid Margin="18">
         <Grid.RowDefinitions>
@@ -60,7 +68,8 @@
                 <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110"/>
                 <DataGridTextColumn Header="Source" Binding="{Binding MediaRootName}" Width="140"/>
                 <DataGridTextColumn Header="File" Binding="{Binding RelativePath}" Width="*"/>
-                <DataGridTextColumn Header="Title proposal" Binding="{Binding SuggestedTitle}" Width="180"/>
+                <DataGridTextColumn Header="Episode/work title" Binding="{Binding SuggestedTitle}" Width="180"/>
+                <DataGridTextColumn Header="Series title" Binding="{Binding SuggestedSeriesTitle}" Width="160"/>
                 <DataGridTextColumn Header="Type" Binding="{Binding SuggestedWorkType}" Width="90"/>
             </DataGrid.Columns>
         </DataGrid>
@@ -78,11 +87,11 @@
                     <TextBlock Text="{Binding SelectedProposal.SizeBytes, StringFormat=Size: {0} bytes}"/>
                     <TextBlock Text="{Binding SelectedProposal.Evidence, StringFormat=Evidence: {0}}"
                                TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding SelectedProposal.AmbiguousFields, StringFormat=Needs review: {0}}"
+                    <TextBlock Text="{Binding AmbiguitySummary, StringFormat=Uncertain fields: {0}}"
                                TextWrapping="Wrap"
                                Foreground="#F0A000"/>
 
-                    <TextBlock Text="Suggested title"/>
+                    <TextBlock Text="Episode/work title (blank means unknown)"/>
                     <TextBox Text="{Binding TitleText, UpdateSourceTrigger=PropertyChanged}"/>
                     <TextBlock Text="Release year"/>
                     <TextBox Text="{Binding ReleaseYear, UpdateSourceTrigger=PropertyChanged}"/>
@@ -94,7 +103,7 @@
 
                 <StackPanel Grid.Column="1">
                     <TextBlock Text="Episode / series details" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Text="Series title for a new series"/>
+                    <TextBlock Text="Series title (separate from episode title)"/>
                     <TextBox Text="{Binding SeriesTitleText, UpdateSourceTrigger=PropertyChanged}"/>
                     <TextBlock Text="Or choose an existing series"/>
                     <ComboBox ItemsSource="{Binding Series}"
@@ -112,9 +121,16 @@
                               DisplayMemberPath="Title"
                               SelectedValuePath="Id"
                               SelectedValue="{Binding SelectedWorkId}"/>
-                    <TextBlock Text="Works with an active primary file are rejected; duplicate management is deferred."
+                    <TextBlock Text="A selected work with an active primary file cannot be used. Duplicate management is not available yet."
                                TextWrapping="Wrap"
                                Foreground="#F0A000"/>
+                    <TextBlock Text="A proposal or saved correction is not a validated association. Choose an explicit action to accept it."
+                               TextWrapping="Wrap"
+                               Foreground="#F0A000"/>
+                    <TextBlock Text="Selected work already has an active primary file; it cannot be associated until duplicate management is implemented."
+                               TextWrapping="Wrap"
+                               Foreground="#F0A000"
+                               Style="{StaticResource ActivePrimaryNoticeStyle}"/>
                 </StackPanel>
             </Grid>
         </ScrollViewer>

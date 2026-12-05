@@ -32,4 +32,14 @@ public partial class MainWindow : Window
         window.Closed += (_, _) => scope.Dispose();
         window.Show();
     }
+
+    private void OpenTechnicalAnalysis(object sender, RoutedEventArgs e)
+    {
+        var scope = _scopeFactory.CreateScope();
+        var viewModel = scope.ServiceProvider
+            .GetRequiredService<MediaTechnicalAnalysisViewModel>();
+        var window = new MediaTechnicalAnalysisWindow(viewModel) { Owner = this };
+        window.Closed += (_, _) => scope.Dispose();
+        window.Show();
+    }
 }

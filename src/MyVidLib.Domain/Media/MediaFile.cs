@@ -44,8 +44,10 @@ public class MediaFile
     public DateTime? FirstMissingAt { get; set; }
 
     /// <summary>Durée totale de l'épisode en ms, relative au début de l'épisode.</summary>
-    public int? DurationMs { get; set; }
+    public long? DurationMs { get; set; }
 
     public virtual MediaRoot? MediaRoot { get; set; }
     public virtual MediaIdentificationProposal? IdentificationProposal { get; set; }
+    public virtual MediaTechnicalAnalysis? TechnicalAnalysis { get; set; }
+    public virtual MediaTechnicalAttempt? TechnicalAttempt { get; set; }
 }

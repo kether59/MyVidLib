@@ -23,7 +23,10 @@ public class PersistenceModelTests
             typeof(WatchProgress), typeof(Provider), typeof(MediaWorkMetadata),
             typeof(SeasonMetadata), typeof(MediaScan), typeof(MediaScanScope),
             typeof(MediaScanError), typeof(ApplicationSettings), typeof(UserSettings),
-            typeof(ProviderSettings)
+            typeof(ProviderSettings), typeof(MediaTechnicalAnalysis),
+            typeof(MediaTechnicalAttempt), typeof(MediaStream),
+            typeof(MediaVideoStream), typeof(MediaAudioStream),
+            typeof(MediaSubtitleStream)
         };
 
         Assert.All(expectedEntities, type => Assert.NotNull(model.FindEntityType(type)));

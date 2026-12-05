@@ -29,6 +29,9 @@ public sealed class MyVidLibDbContext : DbContext
     public DbSet<MediaFileDuplicate> MediaFileDuplicates => Set<MediaFileDuplicate>();
     public DbSet<MediaIdentificationProposal> MediaIdentificationProposals =>
         Set<MediaIdentificationProposal>();
+    public DbSet<MediaTechnicalAnalysis> MediaTechnicalAnalyses => Set<MediaTechnicalAnalysis>();
+    public DbSet<MediaTechnicalAttempt> MediaTechnicalAttempts => Set<MediaTechnicalAttempt>();
+    public DbSet<MediaStream> MediaStreams => Set<MediaStream>();
 
     // Scans
     public DbSet<MediaScan> MediaScans => Set<MediaScan>();

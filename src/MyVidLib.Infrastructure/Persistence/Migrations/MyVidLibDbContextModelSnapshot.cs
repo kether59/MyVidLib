@@ -167,7 +167,7 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Property<int>("ConsecutiveMissingScans")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int?>("DurationMs")
+                    b.Property<long?>("DurationMs")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Extension")
@@ -613,6 +613,142 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UQ_MediaScanScopes_Scan_RelativePath");
 
                     b.ToTable("MediaScanScopes", (string)null);
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaStream", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CodecLongName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CodecName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DispositionJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Language")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MediaTechnicalAnalysisId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("StreamIndex")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("StreamType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MediaTechnicalAnalysisId", "StreamIndex")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MediaStreams_Analysis_StreamIndex");
+
+                    b.ToTable("MediaStreams", (string)null);
+
+                    b.HasDiscriminator<int>("StreamType");
+
+                    b.UseTphMappingStrategy();
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaTechnicalAnalysis", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContainerFormat")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContainerFormatName")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FFprobeVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("GlobalBitRate")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("MediaFileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("SourceLastModifiedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SourceSizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("StreamCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("SucceededAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MediaFileId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MediaTechnicalAnalyses_MediaFileId");
+
+                    b.ToTable("MediaTechnicalAnalyses", (string)null);
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaTechnicalAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ErrorCategory")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorMessageSafe")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastSucceededAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MediaFileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MediaFileId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MediaTechnicalAttempts_MediaFileId");
+
+                    b.HasIndex("Status", "NextAttemptAt")
+                        .HasDatabaseName("IX_MediaTechnicalAttempts_Status_NextAttempt");
+
+                    b.ToTable("MediaTechnicalAttempts", (string)null);
                 });
 
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaWork", b =>
@@ -1241,6 +1377,84 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.ToTable("WatchSessions");
                 });
 
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaAudioStream", b =>
+                {
+                    b.HasBaseType("MyVidLib.Domain.Media.MediaStream");
+
+                    b.Property<long?>("BitRate")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ChannelLayout")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Channels")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SampleRate")
+                        .HasColumnType("INTEGER");
+
+                    b.HasDiscriminator().HasValue(1);
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaSubtitleStream", b =>
+                {
+                    b.HasBaseType("MyVidLib.Domain.Media.MediaStream");
+
+                    b.Property<int?>("SubtitleKind")
+                        .HasColumnType("INTEGER");
+
+                    b.HasDiscriminator().HasValue(2);
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaVideoStream", b =>
+                {
+                    b.HasBaseType("MyVidLib.Domain.Media.MediaStream");
+
+                    b.Property<double?>("AverageFrameRate")
+                        .HasColumnType("REAL");
+
+                    b.Property<long?>("BitRate")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ColorPrimaries")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ColorRange")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ColorSpace")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ColorTransfer")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HdrFormat")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PixelFormat")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Profile")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("INTEGER");
+
+                    b.ToTable("MediaStreams", t =>
+                        {
+                            t.Property("BitRate")
+                                .HasColumnName("MediaVideoStream_BitRate");
+                        });
+
+                    b.HasDiscriminator().HasValue(0);
+                });
+
             modelBuilder.Entity("MyVidLib.Domain.Media.Episode", b =>
                 {
                     b.HasBaseType("MyVidLib.Domain.Media.MediaWork");
@@ -1450,6 +1664,39 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("MediaScan");
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaStream", b =>
+                {
+                    b.HasOne("MyVidLib.Domain.Media.MediaTechnicalAnalysis", "MediaTechnicalAnalysis")
+                        .WithMany("Streams")
+                        .HasForeignKey("MediaTechnicalAnalysisId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MediaTechnicalAnalysis");
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaTechnicalAnalysis", b =>
+                {
+                    b.HasOne("MyVidLib.Domain.Media.MediaFile", "MediaFile")
+                        .WithOne("TechnicalAnalysis")
+                        .HasForeignKey("MyVidLib.Domain.Media.MediaTechnicalAnalysis", "MediaFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MediaFile");
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaTechnicalAttempt", b =>
+                {
+                    b.HasOne("MyVidLib.Domain.Media.MediaFile", "MediaFile")
+                        .WithOne("TechnicalAttempt")
+                        .HasForeignKey("MyVidLib.Domain.Media.MediaTechnicalAttempt", "MediaFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MediaFile");
                 });
 
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaWork", b =>
@@ -1684,6 +1931,10 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaFile", b =>
                 {
                     b.Navigation("IdentificationProposal");
+
+                    b.Navigation("TechnicalAnalysis");
+
+                    b.Navigation("TechnicalAttempt");
                 });
 
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaRoot", b =>
@@ -1698,6 +1949,11 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                     b.Navigation("Errors");
 
                     b.Navigation("Scopes");
+                });
+
+            modelBuilder.Entity("MyVidLib.Domain.Media.MediaTechnicalAnalysis", b =>
+                {
+                    b.Navigation("Streams");
                 });
 
             modelBuilder.Entity("MyVidLib.Domain.Media.MediaWork", b =>

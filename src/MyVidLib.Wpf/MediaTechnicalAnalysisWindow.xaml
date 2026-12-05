@@ -1,0 +1,104 @@
+<Window x:Class="MyVidLib.Wpf.MediaTechnicalAnalysisWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Technical media analysis"
+        Height="720"
+        Width="1080"
+        WindowStartupLocation="CenterOwner"
+        Background="#1E1E1E">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#E0E0E0"/>
+            <Setter Property="Margin" Value="0,3"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#2D2D30"/>
+            <Setter Property="Foreground" Value="#E0E0E0"/>
+            <Setter Property="BorderBrush" Value="#3F3F46"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="0,4,8,4"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="2*"/>
+            <RowDefinition Height="3*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <WrapPanel Grid.Row="0">
+            <Button Content="Analyze eligible" Command="{Binding AnalyzeEligibleCommand}"/>
+            <Button Content="Refresh" Command="{Binding RefreshCommand}"/>
+            <Button Content="Reanalyze selected" Command="{Binding ReanalyzeSelectedCommand}"/>
+            <Button Content="Cancel selected" Command="{Binding CancelSelectedCommand}"/>
+        </WrapPanel>
+
+        <DataGrid Grid.Row="1"
+                  ItemsSource="{Binding Analyses}"
+                  SelectedItem="{Binding SelectedAnalysis}"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single"
+                  Background="#252526"
+                  BorderBrush="#3F3F46">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="File" Binding="{Binding RelativePath}" Width="*"/>
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150"/>
+                <DataGridTextColumn Header="Container" Binding="{Binding ContainerFormat}" Width="120"/>
+                <DataGridTextColumn Header="Duration ms" Binding="{Binding DurationMs}" Width="100"/>
+                <DataGridTextColumn Header="FFprobe" Binding="{Binding FFprobeVersion}" Width="100"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,12,0,8">
+            <StackPanel>
+                <TextBlock Text="Selected technical information" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding SelectedAnalysis.RelativePath}"/>
+                <TextBlock Text="{Binding SelectedAnalysis.ContainerFormatName, StringFormat=Container: {0}}"/>
+                <TextBlock Text="{Binding SelectedAnalysis.GlobalBitRate, StringFormat=Global bitrate: {0}}"/>
+                <TextBlock Text="{Binding SelectedAnalysis.StreamCount, StringFormat=Streams: {0}}"/>
+                <TextBlock Text="{Binding SelectedAnalysis.DurationMs, StringFormat=Duration ms: {0}}"/>
+                <TextBlock Text="Streams:" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                <ItemsControl ItemsSource="{Binding SelectedAnalysis.Streams}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,2,0,6">
+                                <TextBlock FontWeight="SemiBold">
+                                    <Run Text="{Binding StreamType}"/>
+                                    <Run Text=" #"/>
+                                    <Run Text="{Binding StreamIndex}"/>
+                                </TextBlock>
+                                <TextBlock Text="{Binding CodecLongName}"/>
+                                <TextBlock Text="{Binding Language, StringFormat=Language: {0}}"/>
+                                <TextBlock Text="{Binding Title, StringFormat=Title: {0}}"/>
+                                <TextBlock Text="{Binding Width, StringFormat=Width: {0}}"/>
+                                <TextBlock Text="{Binding Height, StringFormat=Height: {0}}"/>
+                                <TextBlock Text="{Binding PixelFormat, StringFormat=Pixel format: {0}}"/>
+                                <TextBlock Text="{Binding AverageFrameRate, StringFormat=Frame rate: {0}}"/>
+                                <TextBlock Text="{Binding Channels, StringFormat=Channels: {0}}"/>
+                                <TextBlock Text="{Binding ChannelLayout, StringFormat=Layout: {0}}"/>
+                                <TextBlock Text="{Binding SampleRate, StringFormat=Sample rate: {0}}"/>
+                                <TextBlock Text="{Binding SubtitleKind, StringFormat=Subtitle: {0}}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="3">
+            <TextBlock Text="{Binding StatusMessage}" Foreground="#9CDCFE"/>
+            <TextBlock Text="{Binding CurrentFile, StringFormat=Currently analyzing: {0}}"/>
+            <TextBlock>
+                <Run Text="{Binding Counters.Eligible, Mode=OneWay, StringFormat=Eligible: {0}  }"/>
+                <Run Text="{Binding Counters.Pending, Mode=OneWay, StringFormat=Pending: {0}  }"/>
+                <Run Text="{Binding Counters.InProgress, Mode=OneWay, StringFormat=In progress: {0}  }"/>
+                <Run Text="{Binding Counters.Succeeded, Mode=OneWay, StringFormat=Succeeded: {0}  }"/>
+                <Run Text="{Binding Counters.Failed, Mode=OneWay, StringFormat=Failed: {0}  }"/>
+                <Run Text="{Binding Counters.Unavailable, Mode=OneWay, StringFormat=Unavailable: {0}  }"/>
+                <Run Text="{Binding Counters.Cancelled, Mode=OneWay, StringFormat=Cancelled: {0}}"/>
+            </TextBlock>
+        </StackPanel>
+    </Grid>
+</Window>

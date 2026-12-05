@@ -58,6 +58,10 @@
                         Click="OpenIdentificationReview"
                         HorizontalAlignment="Left"/>
                 <Button DockPanel.Dock="Top"
+                        Content="Technical analysis"
+                        Click="OpenTechnicalAnalysis"
+                        HorizontalAlignment="Left"/>
+                <Button DockPanel.Dock="Top"
                         Content="Refresh"
                         Command="{Binding RefreshSourcesCommand}"
                         HorizontalAlignment="Left"

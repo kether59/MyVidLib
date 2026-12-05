@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MyVidLib.Application.Library;
 using MyVidLib.Infrastructure.Persistence;
 using MyVidLib.Infrastructure.Scanning;
+using MyVidLib.Infrastructure.Technical;
 
 namespace MyVidLib.Infrastructure.DependencyInjection;
 
@@ -27,6 +28,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<MediaRootService>();
         services.AddScoped<MediaIdentificationService>();
         services.AddScoped<IMediaScannerService, MediaScannerService>();
+        services.AddSingleton<FFprobePathResolver>();
+        services.AddSingleton<FFprobeJsonParser>();
+        services.AddSingleton<IFFprobeProcessRunner, FFprobeProcessRunner>();
+        services.AddScoped<IMediaTechnicalAnalysisService, FFprobeMediaAnalyzer>();
         services.AddSingleton(TimeProvider.System);
 
         return services;

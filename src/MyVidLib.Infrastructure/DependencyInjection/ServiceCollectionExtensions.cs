@@ -15,7 +15,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
     {
         services.AddLogging();
-        services.AddDbContext<MyVidLibDbContext>(options =>
+        services.AddDbContextFactory<MyVidLibDbContext>(options =>
         {
             options.UseSqlite(connectionString);
             options.EnableSensitiveDataLogging(false);

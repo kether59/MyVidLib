@@ -621,6 +621,9 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("BitRate")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("CodecLongName")
                         .HasColumnType("TEXT");
 
@@ -1381,9 +1384,6 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
                 {
                     b.HasBaseType("MyVidLib.Domain.Media.MediaStream");
 
-                    b.Property<long?>("BitRate")
-                        .HasColumnType("INTEGER");
-
                     b.Property<string>("ChannelLayout")
                         .HasColumnType("TEXT");
 
@@ -1412,9 +1412,6 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                     b.Property<double?>("AverageFrameRate")
                         .HasColumnType("REAL");
-
-                    b.Property<long?>("BitRate")
-                        .HasColumnType("INTEGER");
 
                     b.Property<string>("ColorPrimaries")
                         .HasColumnType("TEXT");
@@ -1445,12 +1442,6 @@ namespace MyVidLib.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("Width")
                         .HasColumnType("INTEGER");
-
-                    b.ToTable("MediaStreams", t =>
-                        {
-                            t.Property("BitRate")
-                                .HasColumnName("MediaVideoStream_BitRate");
-                        });
 
                     b.HasDiscriminator().HasValue(0);
                 });

@@ -4,12 +4,12 @@ using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MyVidLib.Application.Library;
 using Microsoft.EntityFrameworkCore;
 using MyVidLib.Infrastructure.DependencyInjection;
 using MyVidLib.Infrastructure.Logging;
 using MyVidLib.Infrastructure.Persistence;
 using MyVidLib.Wpf.ViewModels;
-using MyVidLib.Domain.Media;
 using Serilog;
 
 namespace MyVidLib.Wpf;
@@ -67,22 +67,10 @@ public partial class App : System.Windows.Application
             _appScope = _host.Services.CreateScope();
             var dbContext = _appScope.ServiceProvider.GetRequiredService<MyVidLibDbContext>();
             await dbContext.Database.MigrateAsync().ConfigureAwait(true);
-            var interruptedAttempts = await dbContext.MediaTechnicalAttempts
-                .Where(attempt => attempt.Status == MediaTechnicalAttemptStatus.InProgress)
-                .ToListAsync()
+            await _appScope.ServiceProvider
+                .GetRequiredService<IMediaTechnicalAnalysisService>()
+                .RecoverInterruptedAttemptsAsync(CancellationToken.None)
                 .ConfigureAwait(true);
-            foreach (var attempt in interruptedAttempts)
-            {
-                attempt.Status = MediaTechnicalAttemptStatus.PendingRetry;
-                attempt.ErrorCategory = "Interrupted";
-                attempt.ErrorCode = "PROCESS_INTERRUPTED";
-                attempt.ErrorMessageSafe = "The previous analysis was interrupted and can be retried.";
-                attempt.NextAttemptAt = DateTime.UtcNow;
-            }
-            if (interruptedAttempts.Count > 0)
-            {
-                await dbContext.SaveChangesAsync().ConfigureAwait(true);
-            }
 
             var logger = _host.Services.GetRequiredService<ILogger<App>>();
             logger.LogInformation("MyVidLib starting (M1.4 – local media identification).");

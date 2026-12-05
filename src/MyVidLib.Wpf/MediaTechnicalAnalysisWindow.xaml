@@ -44,10 +44,11 @@
                   BorderBrush="#3F3F46">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="File" Binding="{Binding RelativePath}" Width="*"/>
-                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="150"/>
+                <DataGridTextColumn Header="Last attempt" Binding="{Binding Status}" Width="150"/>
                 <DataGridTextColumn Header="Container" Binding="{Binding ContainerFormat}" Width="120"/>
                 <DataGridTextColumn Header="Duration ms" Binding="{Binding DurationMs}" Width="100"/>
                 <DataGridTextColumn Header="FFprobe" Binding="{Binding FFprobeVersion}" Width="100"/>
+                <DataGridTextColumn Header="Last succeeded" Binding="{Binding LastSucceededAt}" Width="150"/>
             </DataGrid.Columns>
         </DataGrid>
 
@@ -59,6 +60,8 @@
                 <TextBlock Text="{Binding SelectedAnalysis.GlobalBitRate, StringFormat=Global bitrate: {0}}"/>
                 <TextBlock Text="{Binding SelectedAnalysis.StreamCount, StringFormat=Streams: {0}}"/>
                 <TextBlock Text="{Binding SelectedAnalysis.DurationMs, StringFormat=Duration ms: {0}}"/>
+                <TextBlock Text="{Binding SelectedAnalysis.LastSucceededAt, StringFormat=Last success: {0}}"/>
+                <TextBlock Text="{Binding SelectedAnalysis.ErrorMessageSafe, StringFormat=Last attempt error: {0}}"/>
                 <TextBlock Text="Streams:" FontWeight="SemiBold" Margin="0,8,0,0"/>
                 <ItemsControl ItemsSource="{Binding SelectedAnalysis.Streams}">
                     <ItemsControl.ItemTemplate>
@@ -76,10 +79,18 @@
                                 <TextBlock Text="{Binding Height, StringFormat=Height: {0}}"/>
                                 <TextBlock Text="{Binding PixelFormat, StringFormat=Pixel format: {0}}"/>
                                 <TextBlock Text="{Binding AverageFrameRate, StringFormat=Frame rate: {0}}"/>
+                                <TextBlock Text="{Binding BitRate, StringFormat=Bitrate: {0}}"/>
+                                <TextBlock Text="{Binding Profile, StringFormat=Profile: {0}}"/>
                                 <TextBlock Text="{Binding Channels, StringFormat=Channels: {0}}"/>
                                 <TextBlock Text="{Binding ChannelLayout, StringFormat=Layout: {0}}"/>
                                 <TextBlock Text="{Binding SampleRate, StringFormat=Sample rate: {0}}"/>
                                 <TextBlock Text="{Binding SubtitleKind, StringFormat=Subtitle: {0}}"/>
+                                <TextBlock Text="{Binding DispositionJson, StringFormat=Disposition: {0}}"/>
+                                <TextBlock Text="{Binding ColorRange, StringFormat=Color range: {0}}"/>
+                                <TextBlock Text="{Binding ColorSpace, StringFormat=Color space: {0}}"/>
+                                <TextBlock Text="{Binding ColorTransfer, StringFormat=Color transfer: {0}}"/>
+                                <TextBlock Text="{Binding ColorPrimaries, StringFormat=Color primaries: {0}}"/>
+                                <TextBlock Text="{Binding HdrFormat, StringFormat=HDR: {0}}"/>
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

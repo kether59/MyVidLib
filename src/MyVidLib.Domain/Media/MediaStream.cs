@@ -24,6 +24,7 @@ public abstract class MediaStream
     public string? Language { get; set; }
     public string? Title { get; set; }
     public string? DispositionJson { get; set; }
+    public long? BitRate { get; set; }
 
     public virtual MediaTechnicalAnalysis MediaTechnicalAnalysis { get; set; } = null!;
 }
@@ -34,7 +35,6 @@ public sealed class MediaVideoStream : MediaStream
     public int? Height { get; set; }
     public double? AverageFrameRate { get; set; }
     public string? PixelFormat { get; set; }
-    public long? BitRate { get; set; }
     public string? Profile { get; set; }
     public bool IsPrimary { get; set; }
     public string? ColorRange { get; set; }
@@ -49,7 +49,6 @@ public sealed class MediaAudioStream : MediaStream
     public int? Channels { get; set; }
     public string? ChannelLayout { get; set; }
     public int? SampleRate { get; set; }
-    public long? BitRate { get; set; }
 }
 
 public sealed class MediaSubtitleStream : MediaStream

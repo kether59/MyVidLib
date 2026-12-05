@@ -24,13 +24,30 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
-<ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Serilog" />
   </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\MyVidLib.Infrastructure\MyVidLib.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MyVidLib.Application\MyVidLib.Application.csproj" />
     <ProjectReference Include="..\..\src\MyVidLib.Domain\MyVidLib.Domain.csproj" />
+    <ProjectReference Include="..\FFprobeTestTool\FFprobeTestTool.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <PropertyGroup>
+    <FFprobeTestToolName Condition="'$(OS)' == 'Windows_NT'">FFprobeTestTool.exe</FFprobeTestToolName>
+    <FFprobeTestToolName Condition="'$(OS)' != 'Windows_NT'">FFprobeTestTool</FFprobeTestToolName>
+  </PropertyGroup>
+
+  <Target Name="CopyFFprobeTestTool" AfterTargets="Build">
+    <ItemGroup>
+      <FFprobeTestToolFiles Include="$(MSBuildThisFileDirectory)..\FFprobeTestTool\bin\$(Configuration)\net10.0\FFprobeTestTool.*" />
+      <FFprobeTestToolFiles Include="$(MSBuildThisFileDirectory)..\FFprobeTestTool\bin\$(Configuration)\net10.0\$(FFprobeTestToolName)" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(FFprobeTestToolFiles)"
+      DestinationFolder="$(OutDir)" />
+  </Target>
 
 </Project>

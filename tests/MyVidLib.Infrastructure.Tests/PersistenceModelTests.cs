@@ -70,6 +70,78 @@ public class PersistenceModelTests
         var mediaWork = model.FindEntityType(typeof(MediaWork))!;
         Assert.DoesNotContain(mediaWork.GetProperties(), property =>
             property.IsShadowProperty() && property.Name == "SeriesId");
+
+        var stream = model.FindEntityType(typeof(MediaStream))!;
+        var videoStream = model.FindEntityType(typeof(MediaVideoStream))!;
+        var streamTable = StoreObjectIdentifier.Table("MediaStreams", null);
+        Assert.Equal("BitRate", videoStream.FindProperty(nameof(MediaStream.BitRate))!
+            .GetColumnName(streamTable));
+        Assert.DoesNotContain(videoStream.GetProperties(), property =>
+            property.Name == "MediaVideoStream_BitRate");
+        Assert.NotNull(stream.FindProperty(nameof(MediaStream.BitRate)));
+    }
+
+    [Fact]
+    public async Task StreamBitRateMigration_PreservesAudioAndVideoValues()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = CreateContext(connection);
+
+        await context.Database.MigrateAsync("20261205060235_M15_TechnicalMediaAnalysis");
+        var data = await SeedWorksAndFiles(context, includeEpisode: false);
+        var analysis = new MediaTechnicalAnalysis
+        {
+            Id = Guid.NewGuid(),
+            MediaFileId = data.FirstFile.Id,
+            MediaFile = data.FirstFile,
+            FFprobeVersion = "test",
+            SucceededAt = DateTime.UtcNow
+        };
+        context.MediaTechnicalAnalyses.Add(analysis);
+        await context.SaveChangesAsync();
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "MediaStreams"
+                ("Id", "MediaTechnicalAnalysisId", "StreamIndex", "StreamType", "BitRate",
+                 "MediaVideoStream_BitRate")
+            VALUES
+                ({Guid.NewGuid()}, {analysis.Id}, 0, 0, NULL, 4000000),
+                ({Guid.NewGuid()}, {analysis.Id}, 1, 1, 192000, NULL);
+            """);
+        context.ChangeTracker.Clear();
+
+        await context.Database.MigrateAsync();
+        context.ChangeTracker.Clear();
+        var bitRates = await context.MediaStreams
+            .OrderBy(stream => stream.StreamIndex)
+            .Select(stream => stream.BitRate)
+            .ToArrayAsync();
+
+        Assert.Equal(new long?[] { 4_000_000, 192_000 }, bitRates);
+    }
+
+    [Fact]
+    public async Task M15Migration_PreservesLongDurationValuesFromExistingDatabase()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var context = CreateContext(connection);
+
+        await context.Database.MigrateAsync("20261204171520_M14_LocalIdentification");
+        var data = await SeedWorksAndFiles(context, includeEpisode: false);
+        data.FirstFile.DurationMs = 3_500_000_000;
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        await context.Database.MigrateAsync();
+        context.ChangeTracker.Clear();
+
+        var duration = await context.MediaFiles
+            .Where(file => file.Id == data.FirstFile.Id)
+            .Select(file => file.DurationMs)
+            .SingleAsync();
+        Assert.Equal(3_500_000_000L, duration);
     }
 
     [Fact]

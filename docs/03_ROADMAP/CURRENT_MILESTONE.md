@@ -3,9 +3,9 @@
 ## Informations générales
 
 - Projet : MyVidLib
-- Statut : M1.4 en cours d'implémentation; validation du propriétaire en attente
+- Statut : M1.5 en revue corrective; M1.4 reste en attente de validation du propriétaire
 - Milestone actuel : M1
-- Mission courante : M1.4 - Identification locale et revue des propositions
+- Mission courante : M1.5 - Analyse technique des médias
 - Dernière mission validée : M1.3 - Scan récursif des médias
 
 ## Missions
@@ -21,6 +21,7 @@
 | M1.2 Gestion des dossiers sources | fait |
 | M1.3 Scan récursif des médias | fait |
 | M1.4 Identification locale et revue des propositions | en cours |
+| M1.5 Analyse technique des médias | implémentation corrigée; revue finale et prérequis de distribution en attente |
 
 Les missions M1.5 à M8 restent non commencées.
 
@@ -34,6 +35,12 @@ Les missions M1.5 à M8 restent non commencées.
 Identification locale à partir des noms et dossiers, propositions persistées, revue et résolution explicites. Aucune association ou œuvre n'est créée par le parsing; les doublons de fichiers non identifiés sont reportés. Tests Domain, Application et Infrastructure réussis; build WPF réussi. L'interface WPF n'a pas encore été vérifiée au runtime. Ne pas marquer M1.4 terminée avant revue et validation du propriétaire.
 
 Correctif de revue M1.4 : le titre d'épisode reste absent si le nom de fichier ne le fournit pas; les titres de série et d'épisode sont séparés. Les dossiers `Season N` et `Saison N` sont reconnus, et une saison inconnue utilise le type technique `Unknown`. Les propositions corrigées restent `NeedsReview` jusqu'à une association ou une création explicitement demandée. La migration M1.4 conserve les anciennes associations dans `MediaFileAssignments` avant de retirer `MediaFiles.MediaWorkId`, avec une vérification qui fait échouer la migration si une association active correspondante n'a pas été conservée.
+
+## M1.5 en revue corrective
+
+L'implémentation de l'analyse FFprobe, de la persistance atomique, de la concurrence bornée, de la réanalyse/reprise et de la fenêtre WPF dédiée est présente et couverte par les tests. La migration de consolidation des débits de flux est ajoutée et `dotnet ef migrations has-pending-model-changes` ne détecte pas de changement de modèle en attente.
+
+La suite solution passe (109 tests) et la publication Windows x64 avec runtime partagé est réussie. Le démarrage WPF n'a pas été lancé, car il exécuterait automatiquement une migration sur la base de l'utilisateur courant. Aucune distribution FFprobe précise n'a été validée juridiquement ou sélectionnée : aucun binaire n'est embarqué, et les analyses réelles MP4/MKV restent donc bloquées. Ne pas déclarer M1.5 validée avant la revue du commit et la décision sur les obligations de distribution FFprobe. Ne pas commencer M1.6.
 
 ## Architecture actuelle
 
@@ -52,17 +59,19 @@ Les builds signalent des avis NU1902/NU1903 sur des dépendances NuGet préexist
 
 ## Dernière validation
 
-- Compilation WPF : réussie
+- Compilation solution : réussie, avec avertissements NuGet
 - Tests Domain : 11 réussis
 - Tests Application : 13 réussis
-- Tests Infrastructure : 58 réussis
+- Tests Infrastructure : 84 réussis
+- Tests solution : 109 réussis
 - Migrations EF Core : aucun changement de modèle en attente
-- Démarrage WPF : non vérifié pour M1.4
-- Date : 2026-12-04
+- Publication Windows x64 (.NET shared runtime) : réussie, sans FFprobe embarqué
+- Démarrage WPF et analyse réelle MP4/MKV : non vérifiés
+- Date : 2026-12-05
 
 ## Prochaine mission
 
-Revue et validation explicite de M1.4 par le propriétaire.
+Terminer la revue de M1.5, obtenir la validation explicite de M1.4 par le propriétaire et traiter les obligations de distribution du binaire avant toute publication.
 
 ## Consignes de reprise
 

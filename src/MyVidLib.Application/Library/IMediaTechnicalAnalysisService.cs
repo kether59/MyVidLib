@@ -18,5 +18,7 @@ public interface IMediaTechnicalAnalysisService
         IProgress<MediaTechnicalProgressDto>? progress,
         CancellationToken cancellationToken);
 
+    Task RecoverInterruptedAttemptsAsync(CancellationToken cancellationToken);
+
     void Cancel(Guid mediaFileId);
 }

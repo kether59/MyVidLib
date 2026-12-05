@@ -69,7 +69,8 @@ public enum MediaTechnicalRequestStatus
     AlreadyActive,
     Saturated,
     Cancelled,
-    Failed
+    Failed,
+    Skipped
 }
 
 public sealed record MediaTechnicalRequestResult(
@@ -127,4 +128,9 @@ public sealed record MediaTechnicalStreamDto(
     string? ChannelLayout,
     int? SampleRate,
     MediaSubtitleKind? SubtitleKind,
-    string? DispositionJson);
+    string? DispositionJson,
+    string? ColorRange,
+    string? ColorSpace,
+    string? ColorTransfer,
+    string? ColorPrimaries,
+    string? HdrFormat);

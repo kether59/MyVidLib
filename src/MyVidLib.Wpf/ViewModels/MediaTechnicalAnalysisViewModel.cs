@@ -13,6 +13,8 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
     private ObservableCollection<MediaTechnicalViewDto> _analyses = [];
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ReanalyzeSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelSelectedCommand))]
     private MediaTechnicalViewDto? _selectedAnalysis;
 
     [ObservableProperty]
@@ -23,9 +25,14 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
     private string _statusMessage = "Technical media analysis ready.";
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CancelSelectedCommand))]
     private string _currentFile = "None";
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AnalyzeEligibleCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReanalyzeSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelSelectedCommand))]
     private bool _isBusy;
 
     public MediaTechnicalAnalysisViewModel(IMediaTechnicalAnalysisService service)
@@ -33,7 +40,7 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
         _service = service;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanRefresh))]
     private async Task RefreshAsync(CancellationToken cancellationToken)
     {
         IsBusy = true;
@@ -50,7 +57,7 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanAnalyzeEligible))]
     private async Task AnalyzeEligibleAsync(CancellationToken cancellationToken)
     {
         IsBusy = true;
@@ -79,10 +86,11 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
             return;
         }
 
+        var selectedPath = SelectedAnalysis.RelativePath;
         IsBusy = true;
         try
         {
-            CurrentFile = SelectedAnalysis.RelativePath;
+            CurrentFile = selectedPath;
             var progress = new Progress<MediaTechnicalProgressDto>(value =>
                 StatusMessage = $"{value.Status}: {value.RelativePath}");
             var result = await _service.AnalyzeAsync(
@@ -92,7 +100,7 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
                 cancellationToken).ConfigureAwait(true);
             await RefreshCoreAsync(cancellationToken).ConfigureAwait(true);
             StatusMessage = result.Status == MediaTechnicalRequestStatus.Succeeded
-                ? $"Analysis completed: {SelectedAnalysis?.RelativePath}"
+                ? $"Analysis completed: {selectedPath}"
                 : $"{result.Status}: {result.ErrorMessage}";
         }
         finally
@@ -100,6 +108,10 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
             IsBusy = false;
         }
     }
+
+    private bool CanRefresh() => !IsBusy;
+
+    private bool CanAnalyzeEligible() => !IsBusy;
 
     private bool CanAnalyzeSelected() => SelectedAnalysis is not null && !IsBusy;
 
@@ -113,12 +125,18 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
         }
     }
 
-    private bool CanCancelSelected() => SelectedAnalysis is not null;
+    private bool CanCancelSelected() =>
+        IsBusy && SelectedAnalysis is not null &&
+        string.Equals(SelectedAnalysis.RelativePath, CurrentFile, StringComparison.Ordinal);
 
     private async Task RefreshCoreAsync(CancellationToken cancellationToken)
     {
-        Analyses = new ObservableCollection<MediaTechnicalViewDto>(
-            await _service.GetAnalysesAsync(cancellationToken).ConfigureAwait(true));
+        var selectedId = SelectedAnalysis?.MediaFileId;
+        var refreshed = await _service.GetAnalysesAsync(cancellationToken).ConfigureAwait(true);
+        Analyses = new ObservableCollection<MediaTechnicalViewDto>(refreshed);
+        SelectedAnalysis = selectedId is Guid id
+            ? refreshed.FirstOrDefault(analysis => analysis.MediaFileId == id)
+            : null;
         Counters = await _service.GetCountersAsync(cancellationToken).ConfigureAwait(true);
     }
 }

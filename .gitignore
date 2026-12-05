@@ -84,5 +84,7 @@ ehthumbs_vista.db
 
 ## Native / third-party
 **/libvlc/
-**/ffprobe*
-**/ffmpeg*
+**/ffprobe
+**/ffprobe*.exe
+**/ffmpeg
+**/ffmpeg*.exe

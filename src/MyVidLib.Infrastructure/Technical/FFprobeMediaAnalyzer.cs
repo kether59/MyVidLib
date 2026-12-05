@@ -839,7 +839,7 @@ public sealed class FFprobeMediaAnalyzer : IMediaTechnicalAnalysisService
     private static (string ErrorCode, string ErrorMessage) GetStartFailure(Exception exception)
     {
         if (exception is BadImageFormatException ||
-            exception is Win32Exception { NativeErrorCode: 193 or 216 or 8 })
+            exception is Win32Exception { NativeErrorCode: 193 or 216 })
         {
             return (
                 "FFPROBE_ARCHITECTURE_INCOMPATIBLE",

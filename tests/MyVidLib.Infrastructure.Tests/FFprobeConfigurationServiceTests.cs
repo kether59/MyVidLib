@@ -55,8 +55,13 @@ public sealed class FFprobeConfigurationServiceTests
         }
     }
 
-    [Fact]
-    public async Task GetAvailabilityAsync_WhenExecutableHasIncompatibleArchitecture_ReportsIt()
+    [Theory]
+    [InlineData(193, FFprobeAvailabilityStatus.ArchitectureIncompatible)]
+    [InlineData(216, FFprobeAvailabilityStatus.ArchitectureIncompatible)]
+    [InlineData(8, FFprobeAvailabilityStatus.CannotStart)]
+    public async Task GetAvailabilityAsync_ClassifiesNativeStartErrors(
+        int nativeErrorCode,
+        FFprobeAvailabilityStatus expectedStatus)
     {
         var directory = CreateTempDirectory();
         try
@@ -68,14 +73,19 @@ public sealed class FFprobeConfigurationServiceTests
             resolver.SetConfiguredPath(executable);
             var runner = new StubProcessRunner
             {
-                Exception = new Win32Exception(193)
+                Exception = new Win32Exception(nativeErrorCode)
             };
             var service = new FFprobeConfigurationService(resolver, runner);
 
             var result = await service.GetAvailabilityAsync(CancellationToken.None);
 
-            Assert.Equal(FFprobeAvailabilityStatus.ArchitectureIncompatible, result.Status);
-            Assert.Contains("architecture", result.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(expectedStatus, result.Status);
+            Assert.Contains(
+                expectedStatus == FFprobeAvailabilityStatus.ArchitectureIncompatible
+                    ? "architecture"
+                    : "could not be started",
+                result.Message,
+                StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

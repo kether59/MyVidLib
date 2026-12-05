@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using MyVidLib.Application.Library;
@@ -183,6 +184,27 @@ public class FFprobeMediaAnalyzerTests
             fixture.MediaFileId, true, null, CancellationToken.None);
         Assert.Equal(MediaTechnicalRequestStatus.Succeeded, manual.Status);
         Assert.Equal(2, fixture.Runner.MediaRunCount);
+    }
+
+    [Theory]
+    [InlineData(193, "FFPROBE_ARCHITECTURE_INCOMPATIBLE")]
+    [InlineData(216, "FFPROBE_ARCHITECTURE_INCOMPATIBLE")]
+    [InlineData(8, "FFPROBE_CANNOT_START")]
+    public async Task AnalyzeAsync_ClassifiesNativeStartErrors(
+        int nativeErrorCode,
+        string expectedErrorCode)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Runner.VersionErrorCode = nativeErrorCode;
+
+        var result = await fixture.Service.AnalyzeAsync(
+            fixture.MediaFileId, true, null, CancellationToken.None);
+
+        Assert.Equal(MediaTechnicalRequestStatus.Failed, result.Status);
+        await using var context = fixture.Factory.CreateDbContext();
+        var attempt = await context.MediaTechnicalAttempts.SingleAsync();
+        Assert.Equal(MediaTechnicalAttemptStatus.ToolUnavailable, attempt.Status);
+        Assert.Equal(expectedErrorCode, attempt.ErrorCode);
     }
 
     [Fact]
@@ -465,6 +487,7 @@ public class FFprobeMediaAnalyzerTests
         private int _mediaRunCount;
 
         public bool FailMedia { get; set; }
+        public int? VersionErrorCode { get; set; }
         public string Version { get; set; } = "test-1.0";
         public int MediaRunCount => Volatile.Read(ref _mediaRunCount);
         public Func<string, CancellationToken, Task<FFprobeProcessResult>>? MediaHandler { get; set; }
@@ -477,6 +500,11 @@ public class FFprobeMediaAnalyzerTests
         {
             if (string.IsNullOrEmpty(mediaPath))
             {
+                if (VersionErrorCode is int nativeErrorCode)
+                {
+                    throw new Win32Exception(nativeErrorCode);
+                }
+
                 return new FFprobeProcessResult(
                     0, $"ffprobe version {Version}", string.Empty, Version);
             }

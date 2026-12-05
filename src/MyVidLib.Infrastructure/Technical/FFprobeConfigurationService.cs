@@ -77,8 +77,7 @@ public sealed class FFprobeConfigurationService : IFFprobeConfigurationService
         }
         catch (Exception exception) when (
             exception is BadImageFormatException ||
-            exception is Win32Exception { NativeErrorCode: 193 or 216 } ||
-            exception is Win32Exception { NativeErrorCode: 8 })
+            exception is Win32Exception { NativeErrorCode: 193 or 216 })
         {
             return Failure(
                 FFprobeAvailabilityStatus.ArchitectureIncompatible,

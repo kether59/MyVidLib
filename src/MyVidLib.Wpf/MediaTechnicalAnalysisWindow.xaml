@@ -5,18 +5,10 @@
         Height="720"
         Width="1080"
         WindowStartupLocation="CenterOwner"
-        Background="#1E1E1E">
+        Background="{StaticResource WindowBackgroundBrush}">
     <Window.Resources>
-        <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#E0E0E0"/>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource DarkTextBlockStyle}">
             <Setter Property="Margin" Value="0,3"/>
-        </Style>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="#2D2D30"/>
-            <Setter Property="Foreground" Value="#E0E0E0"/>
-            <Setter Property="BorderBrush" Value="#3F3F46"/>
-            <Setter Property="Padding" Value="10,5"/>
-            <Setter Property="Margin" Value="0,4,8,4"/>
         </Style>
     </Window.Resources>
     <Grid Margin="18">
@@ -27,12 +19,47 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <WrapPanel Grid.Row="0">
-            <Button Content="Analyze eligible" Command="{Binding AnalyzeEligibleCommand}"/>
-            <Button Content="Refresh" Command="{Binding RefreshCommand}"/>
-            <Button Content="Reanalyze selected" Command="{Binding ReanalyzeSelectedCommand}"/>
-            <Button Content="Cancel selected" Command="{Binding CancelSelectedCommand}"/>
-        </WrapPanel>
+        <StackPanel Grid.Row="0">
+            <WrapPanel>
+                <Button Content="Analyze eligible" Command="{Binding AnalyzeEligibleCommand}"/>
+                <Button Content="Refresh" Command="{Binding RefreshCommand}"/>
+                <Button Content="Reanalyze selected" Command="{Binding ReanalyzeSelectedCommand}"/>
+                <Button Content="Cancel selected" Command="{Binding CancelSelectedCommand}"/>
+            </WrapPanel>
+            <Border Background="#252526"
+                    BorderBrush="#3F3F46"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    Padding="10"
+                    Margin="0,6,0,8">
+                <StackPanel>
+                    <TextBlock Text="FFprobe configuration" FontWeight="SemiBold"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding FFprobePath, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Path to ffprobe.exe. Leave blank to clear the user override."/>
+                        <Button Grid.Column="1"
+                                Content="Browse..."
+                                Click="BrowseFFprobe_Click"/>
+                        <Button Grid.Column="2"
+                                Content="Save and test"
+                                Command="{Binding ConfigureFFprobeCommand}"
+                                IsEnabled="{Binding IsCheckingFFprobe, Converter={StaticResource InvertBooleanConverter}}"/>
+                    </Grid>
+                    <TextBlock Text="{Binding FFprobeStatusMessage}"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0"/>
+                    <TextBlock Text="Saving or testing this setting never starts media analyses."
+                               Foreground="#B8B8B8"
+                               FontSize="11"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
 
         <DataGrid Grid.Row="1"
                   ItemsSource="{Binding Analyses}"

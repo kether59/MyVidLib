@@ -95,6 +95,22 @@ public sealed record MediaTechnicalCountersDto(
     int Unavailable,
     int Cancelled);
 
+public enum FFprobeAvailabilityStatus
+{
+    NotConfigured,
+    FileNotFound,
+    CannotStart,
+    InvalidVersion,
+    ArchitectureIncompatible,
+    Available
+}
+
+public sealed record FFprobeAvailabilityDto(
+    string? ConfiguredPath,
+    FFprobeAvailabilityStatus Status,
+    string Message,
+    string? Version = null);
+
 public sealed record MediaTechnicalViewDto(
     Guid MediaFileId,
     string RelativePath,

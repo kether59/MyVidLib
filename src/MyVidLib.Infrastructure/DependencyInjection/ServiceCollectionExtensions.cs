@@ -31,6 +31,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FFprobePathResolver>();
         services.AddSingleton<FFprobeJsonParser>();
         services.AddSingleton<IFFprobeProcessRunner, FFprobeProcessRunner>();
+        services.AddSingleton<IFFprobeConfigurationService, FFprobeConfigurationService>();
         services.AddScoped<IMediaTechnicalAnalysisService, FFprobeMediaAnalyzer>();
         services.AddSingleton(TimeProvider.System);
 

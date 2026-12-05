@@ -114,12 +114,13 @@ Au démarrage, l’application :
 ## Capacités actuelles
 
 - Gestion des dossiers sources et de leur disponibilité.
+- Mode de comparaison sensible ou insensible à la casse, choisi manuellement pour chaque source.
 - Scan récursif manuel avec progression, annulation et historique.
 - Propositions d’identification locale soumises à une résolution explicite.
 - Analyse technique FFprobe : conteneur, durée, flux vidéo/audio/sous-titres, dispositions et métadonnées HDR disponibles.
 - Réanalyse contrôlée, conservation du dernier résultat réussi en cas d’échec et affichage des pistes dans une fenêtre dédiée.
 
-L’analyse technique nécessite un exécutable FFprobe. En développement/test, `MYVIDLIB_FFPROBE_PATH` permet de désigner explicitement un exécutable. En production, seule la disposition intégrée prévue est recherchée; aucun exécutable n’est fourni pour l’instant.
+L’analyse technique nécessite un exécutable FFprobe. Son chemin peut être configuré et testé depuis la fenêtre Technical Media Analysis; ce réglage est enregistré dans `%LOCALAPPDATA%\MyVidLib\ffprobe-path.txt`. La résolution privilégie ce chemin, puis une éventuelle distribution intégrée, puis `MYVIDLIB_FFPROBE_PATH` en développement/test uniquement. Aucun binaire n’est téléchargé ou intégré par l’application, et la configuration seule ne lance aucune analyse.
 
 ## Dépendances principales
 

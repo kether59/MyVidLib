@@ -280,6 +280,20 @@ public sealed class FFprobeMediaAnalyzer : IMediaTechnicalAnalysisService
         {
             executable = _pathResolver.Resolve();
         }
+        catch (FFprobePathResolutionException exception)
+        {
+            var errorCode = exception.Status switch
+            {
+                FFprobeAvailabilityStatus.FileNotFound => "FFPROBE_NOT_FOUND",
+                FFprobeAvailabilityStatus.NotConfigured => "FFPROBE_NOT_CONFIGURED",
+                _ => "FFPROBE_UNAVAILABLE"
+            };
+            _logger.LogWarning(exception, "FFprobe executable is unavailable: {Status}.", exception.Status);
+            await SetAttemptAsync(context, file, MediaTechnicalAttemptStatus.ToolUnavailable,
+                "ToolUnavailable", errorCode, exception.Message, cancellationToken).ConfigureAwait(false);
+            return Failed(mediaFileId, "ToolUnavailable", exception.Message,
+                MediaTechnicalAttemptStatus.ToolUnavailable);
+        }
         catch (Exception exception) when (exception is UnauthorizedAccessException or
                                            PlatformNotSupportedException or
                                            IOException)
@@ -287,8 +301,9 @@ public sealed class FFprobeMediaAnalyzer : IMediaTechnicalAnalysisService
             _logger.LogWarning(exception, "FFprobe executable is unavailable.");
             await SetAttemptAsync(context, file, MediaTechnicalAttemptStatus.ToolUnavailable,
                 "ToolUnavailable", "FFPROBE_NOT_FOUND",
-                "FFprobe is unavailable.", cancellationToken).ConfigureAwait(false);
-            return Failed(mediaFileId, "ToolUnavailable", "FFprobe is unavailable.",
+                "FFprobe is not configured or could not be found.", cancellationToken).ConfigureAwait(false);
+            return Failed(mediaFileId, "ToolUnavailable",
+                "FFprobe is not configured or could not be found.",
                 MediaTechnicalAttemptStatus.ToolUnavailable);
         }
 
@@ -318,13 +333,15 @@ public sealed class FFprobeMediaAnalyzer : IMediaTechnicalAnalysisService
             }
             catch (Exception exception) when (exception is Win32Exception or
                                                UnauthorizedAccessException or
-                                               IOException)
+                                               IOException or
+                                               InvalidOperationException or
+                                               BadImageFormatException)
             {
                 _logger.LogWarning(exception, "FFprobe executable could not be started.");
+                var (errorCode, errorMessage) = GetStartFailure(exception);
                 await SetAttemptAsync(context, file, MediaTechnicalAttemptStatus.ToolUnavailable,
-                    "ToolUnavailable", "INVALID_FFPROBE",
-                    "FFprobe could not be started.", cancellationToken).ConfigureAwait(false);
-                return Failed(mediaFileId, "ToolUnavailable", "FFprobe could not be started.",
+                    "ToolUnavailable", errorCode, errorMessage, cancellationToken).ConfigureAwait(false);
+                return Failed(mediaFileId, "ToolUnavailable", errorMessage,
                     MediaTechnicalAttemptStatus.ToolUnavailable);
             }
             catch (TimeoutException)
@@ -342,10 +359,10 @@ public sealed class FFprobeMediaAnalyzer : IMediaTechnicalAnalysisService
             {
                 await SetAttemptAsync(context, file, MediaTechnicalAttemptStatus.ToolUnavailable,
                     "ToolUnavailable", "INVALID_FFPROBE",
-                    "FFprobe returned an invalid executable or version.", cancellationToken)
+                    "FFprobe started but did not return a valid version.", cancellationToken)
                     .ConfigureAwait(false);
                 return Failed(mediaFileId, "ToolUnavailable",
-                    "FFprobe returned an invalid executable or version.",
+                    "FFprobe started but did not return a valid version.",
                     MediaTechnicalAttemptStatus.ToolUnavailable);
             }
 
@@ -378,13 +395,15 @@ public sealed class FFprobeMediaAnalyzer : IMediaTechnicalAnalysisService
             }
             catch (Exception exception) when (exception is Win32Exception or
                                                UnauthorizedAccessException or
-                                               IOException)
+                                               IOException or
+                                               InvalidOperationException or
+                                               BadImageFormatException)
             {
                 _logger.LogWarning(exception, "FFprobe executable could not be started.");
+                var (errorCode, errorMessage) = GetStartFailure(exception);
                 await SetAttemptAsync(context, file, MediaTechnicalAttemptStatus.ToolUnavailable,
-                    "ToolUnavailable", "INVALID_FFPROBE",
-                    "FFprobe could not be started.", cancellationToken).ConfigureAwait(false);
-                return Failed(mediaFileId, "ToolUnavailable", "FFprobe could not be started.",
+                    "ToolUnavailable", errorCode, errorMessage, cancellationToken).ConfigureAwait(false);
+                return Failed(mediaFileId, "ToolUnavailable", errorMessage,
                     MediaTechnicalAttemptStatus.ToolUnavailable);
             }
             catch (TimeoutException)
@@ -816,6 +835,21 @@ public sealed class FFprobeMediaAnalyzer : IMediaTechnicalAnalysisService
         string message,
         MediaTechnicalAttemptStatus status) =>
         new(MediaTechnicalRequestStatus.Failed, id, category, message);
+
+    private static (string ErrorCode, string ErrorMessage) GetStartFailure(Exception exception)
+    {
+        if (exception is BadImageFormatException ||
+            exception is Win32Exception { NativeErrorCode: 193 or 216 or 8 })
+        {
+            return (
+                "FFPROBE_ARCHITECTURE_INCOMPATIBLE",
+                "The configured FFprobe executable is incompatible with this system's architecture.");
+        }
+
+        return (
+            "FFPROBE_CANNOT_START",
+            "FFprobe could not be executed. Check that the selected file is executable.");
+    }
 
     private DateTime UtcNow() => _timeProvider.GetUtcNow().UtcDateTime;
 }

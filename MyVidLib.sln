@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyVidLib.Application.Tests"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyVidLib.Infrastructure.Tests", "tests\MyVidLib.Infrastructure.Tests\MyVidLib.Infrastructure.Tests.csproj", "{014C0EE6-8BA4-42CC-93A2-CAA14B248479}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FFprobeTestTool", "tests\FFprobeTestTool\FFprobeTestTool.csproj", "{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -115,6 +117,18 @@ Global
 		{014C0EE6-8BA4-42CC-93A2-CAA14B248479}.Release|x64.Build.0 = Release|Any CPU
 		{014C0EE6-8BA4-42CC-93A2-CAA14B248479}.Release|x86.ActiveCfg = Release|Any CPU
 		{014C0EE6-8BA4-42CC-93A2-CAA14B248479}.Release|x86.Build.0 = Release|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Debug|x64.Build.0 = Debug|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Debug|x86.Build.0 = Debug|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Release|x64.ActiveCfg = Release|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Release|x64.Build.0 = Release|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Release|x86.ActiveCfg = Release|Any CPU
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -127,5 +141,6 @@ Global
 		{45F24999-769B-4745-A34C-505DFA32EE58} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{3920E668-E5A4-4C99-8275-1CF148B45336} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{014C0EE6-8BA4-42CC-93A2-CAA14B248479} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{A1D674A4-9E9B-4A27-97AF-2C9B72B8C6F0} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

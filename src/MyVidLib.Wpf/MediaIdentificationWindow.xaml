@@ -5,29 +5,14 @@
         Height="760"
         Width="1120"
         WindowStartupLocation="CenterOwner"
-        Background="#1E1E1E">
+        Background="{StaticResource WindowBackgroundBrush}">
     <Window.Resources>
-        <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#E0E0E0"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource DarkTextBlockStyle}">
             <Setter Property="Margin" Value="0,3"/>
         </Style>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="#2D2D30"/>
-            <Setter Property="Foreground" Value="#E0E0E0"/>
-            <Setter Property="BorderBrush" Value="#3F3F46"/>
-            <Setter Property="Padding" Value="10,5"/>
-            <Setter Property="Margin" Value="0,4,8,4"/>
-        </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="6"/>
-            <Setter Property="Margin" Value="0,2,12,8"/>
-        </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="Padding" Value="6"/>
-            <Setter Property="Margin" Value="0,2,12,8"/>
-        </Style>
-        <Style x:Key="ActivePrimaryNoticeStyle" TargetType="TextBlock">
+        <Style x:Key="ActivePrimaryNoticeStyle"
+               TargetType="TextBlock"
+               BasedOn="{StaticResource DarkTextBlockStyle}">
             <Setter Property="Visibility" Value="Collapsed"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SelectedWorkHasActivePrimary}" Value="True">

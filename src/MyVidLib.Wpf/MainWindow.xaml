@@ -9,19 +9,15 @@
         Height="520"
         Width="900"
         WindowStartupLocation="CenterScreen"
-        Background="#1E1E1E">
+        Background="{StaticResource WindowBackgroundBrush}">
     <Window.Resources>
-        <Style TargetType="TextBlock">
+        <Style TargetType="TextBlock" BasedOn="{StaticResource DarkTextBlockStyle}">
             <Setter Property="Foreground" Value="#E0E0E0"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="Margin" Value="0"/>
         </Style>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="#2D2D30"/>
-            <Setter Property="Foreground" Value="#E0E0E0"/>
-            <Setter Property="BorderBrush" Value="#3F3F46"/>
+        <Style TargetType="Button" BasedOn="{StaticResource DarkButtonStyle}">
             <Setter Property="Padding" Value="12,6"/>
             <Setter Property="Margin" Value="0,8,0,0"/>
-            <Setter Property="Cursor" Value="Hand"/>
         </Style>
     </Window.Resources>
 
@@ -151,6 +147,21 @@
                                 <TextBlock Text="{Binding AbsolutePath}"
                                            Foreground="#9CDCFE"
                                            TextWrapping="Wrap"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Mode de casse : "/>
+                                    <TextBlock>
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="Insensible à la casse"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PathCaseMode}" Value="Sensitive">
+                                                        <Setter Property="Text" Value="Sensible à la casse"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
                                 <TextBlock Text="{Binding AvailabilityStatus}"
                                            Foreground="#808080"/>
                             </StackPanel>
@@ -190,10 +201,19 @@
                 </Grid>
 
                 <StackPanel Grid.Row="4" Margin="0,12,0,0">
-                    <TextBlock Text="Path case mode" Margin="0,0,0,4"/>
+                    <TextBlock Text="Mode de comparaison des chemins" Margin="0,0,0,4"/>
                     <ComboBox ItemsSource="{Binding PathCaseModes}"
-                              SelectedItem="{Binding SelectedPathCaseMode}"
+                              DisplayMemberPath="DisplayName"
+                              SelectedValuePath="Mode"
+                              SelectedValue="{Binding SelectedPathCaseMode}"
                               Padding="8"/>
+                    <TextBlock Text="{Binding SelectedPathCaseModeDisplay}"
+                               FontWeight="SemiBold"
+                               Margin="0,4,0,0"/>
+                    <TextBlock Text="Ce paramètre détermine si les majuscules et minuscules sont considérées comme différentes lors de la comparaison des chemins. Il est choisi manuellement pour chaque source; aucune détection automatique n'est effectuée."
+                               TextWrapping="Wrap"
+                               Foreground="#B8B8B8"
+                               Margin="0,2,0,0"/>
 
                     <TextBlock Text="{Binding WarningMessage}"
                                Foreground="#F0A000"

@@ -64,8 +64,11 @@ public partial class MainViewModel : ObservableObject
 
     public string VersionInfo => "M1.4 – Local media identification";
 
-    public IReadOnlyList<PathCaseMode> PathCaseModes { get; } =
-        [PathCaseMode.Insensitive, PathCaseMode.Sensitive];
+    public IReadOnlyList<PathCaseModeOption> PathCaseModes { get; } =
+    [
+        new(PathCaseMode.Insensitive, "Insensible à la casse"),
+        new(PathCaseMode.Sensitive, "Sensible à la casse")
+    ];
 
     public bool CanCancelScan => IsScanning && !IsScanCancellationRequested;
 
@@ -101,10 +104,22 @@ public partial class MainViewModel : ObservableObject
         ScanProgressMessage = "Load scan history or start a scan.";
     }
 
+    partial void OnSelectedPathCaseModeChanged(PathCaseMode value)
+    {
+        OnPropertyChanged(nameof(SelectedPathCaseModeDisplay));
+    }
+
+    public string SelectedPathCaseModeDisplay =>
+        SelectedPathCaseMode == PathCaseMode.Sensitive
+            ? "Sensible à la casse"
+            : "Insensible à la casse";
+
     partial void OnIsScanningChanged(bool value)
     {
         OnPropertyChanged(nameof(CanCancelScan));
     }
+
+    public sealed record PathCaseModeOption(PathCaseMode Mode, string DisplayName);
 
     partial void OnIsScanCancellationRequestedChanged(bool value)
     {

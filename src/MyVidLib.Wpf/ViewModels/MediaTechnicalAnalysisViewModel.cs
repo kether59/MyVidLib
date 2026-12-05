@@ -1,6 +1,8 @@
+using System.IO;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using MyVidLib.Application.Library;
 
 namespace MyVidLib.Wpf.ViewModels;
@@ -8,6 +10,8 @@ namespace MyVidLib.Wpf.ViewModels;
 public partial class MediaTechnicalAnalysisViewModel : ObservableObject
 {
     private readonly IMediaTechnicalAnalysisService _service;
+    private readonly IFFprobeConfigurationService _ffprobeConfiguration;
+    private readonly ILogger<MediaTechnicalAnalysisViewModel> _logger;
 
     [ObservableProperty]
     private ObservableCollection<MediaTechnicalViewDto> _analyses = [];
@@ -25,6 +29,19 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
     private string _statusMessage = "Technical media analysis ready.";
 
     [ObservableProperty]
+    private string _fFprobePath = string.Empty;
+
+    [ObservableProperty]
+    private string _fFprobeStatusMessage = "FFprobe availability has not been checked.";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AnalyzeEligibleCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReanalyzeSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConfigureFFprobeCommand))]
+    private bool _isCheckingFFprobe;
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CancelSelectedCommand))]
     private string _currentFile = "None";
 
@@ -32,12 +49,18 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
     [NotifyCanExecuteChangedFor(nameof(AnalyzeEligibleCommand))]
     [NotifyCanExecuteChangedFor(nameof(ReanalyzeSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConfigureFFprobeCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelSelectedCommand))]
     private bool _isBusy;
 
-    public MediaTechnicalAnalysisViewModel(IMediaTechnicalAnalysisService service)
+    public MediaTechnicalAnalysisViewModel(
+        IMediaTechnicalAnalysisService service,
+        IFFprobeConfigurationService ffprobeConfiguration,
+        ILogger<MediaTechnicalAnalysisViewModel> logger)
     {
         _service = service;
+        _ffprobeConfiguration = ffprobeConfiguration;
+        _logger = logger;
     }
 
     [RelayCommand(CanExecute = nameof(CanRefresh))]
@@ -46,6 +69,7 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            await CheckFFprobeAvailabilityAsync(cancellationToken).ConfigureAwait(true);
             Analyses = new ObservableCollection<MediaTechnicalViewDto>(
                 await _service.GetAnalysesAsync(cancellationToken).ConfigureAwait(true));
             Counters = await _service.GetCountersAsync(cancellationToken).ConfigureAwait(true);
@@ -54,6 +78,29 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanConfigureFFprobe))]
+    private async Task ConfigureFFprobeAsync(CancellationToken cancellationToken)
+    {
+        IsCheckingFFprobe = true;
+        try
+        {
+            var result = await _ffprobeConfiguration
+                .ConfigureAsync(FFprobePath, cancellationToken)
+                .ConfigureAwait(true);
+            FFprobePath = result.ConfiguredPath ?? string.Empty;
+            FFprobeStatusMessage = result.Message;
+        }
+        catch (Exception exception) when (IsConfigurationError(exception))
+        {
+            FFprobeStatusMessage = $"FFprobe configuration could not be saved: {exception.Message}";
+            _logger.LogError(exception, "Unable to save or test the FFprobe configuration.");
+        }
+        finally
+        {
+            IsCheckingFFprobe = false;
         }
     }
 
@@ -109,11 +156,14 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
         }
     }
 
-    private bool CanRefresh() => !IsBusy;
+    private bool CanRefresh() => !IsBusy && !IsCheckingFFprobe;
 
-    private bool CanAnalyzeEligible() => !IsBusy;
+    private bool CanAnalyzeEligible() => !IsBusy && !IsCheckingFFprobe;
 
-    private bool CanAnalyzeSelected() => SelectedAnalysis is not null && !IsBusy;
+    private bool CanAnalyzeSelected() =>
+        SelectedAnalysis is not null && !IsBusy && !IsCheckingFFprobe;
+
+    private bool CanConfigureFFprobe() => !IsBusy && !IsCheckingFFprobe;
 
     [RelayCommand(CanExecute = nameof(CanCancelSelected))]
     private void CancelSelected()
@@ -139,4 +189,32 @@ public partial class MediaTechnicalAnalysisViewModel : ObservableObject
             : null;
         Counters = await _service.GetCountersAsync(cancellationToken).ConfigureAwait(true);
     }
+
+    private async Task CheckFFprobeAvailabilityAsync(CancellationToken cancellationToken)
+    {
+        IsCheckingFFprobe = true;
+        try
+        {
+            var result = await _ffprobeConfiguration
+                .GetAvailabilityAsync(cancellationToken)
+                .ConfigureAwait(true);
+            FFprobePath = result.ConfiguredPath ?? string.Empty;
+            FFprobeStatusMessage = result.Message;
+        }
+        catch (Exception exception) when (IsConfigurationError(exception))
+        {
+            FFprobeStatusMessage = $"FFprobe availability could not be checked: {exception.Message}";
+            _logger.LogError(exception, "Unable to check FFprobe availability.");
+        }
+        finally
+        {
+            IsCheckingFFprobe = false;
+        }
+    }
+
+    private static bool IsConfigurationError(Exception exception) =>
+        exception is IOException or
+        UnauthorizedAccessException or
+        ArgumentException or
+        NotSupportedException;
 }

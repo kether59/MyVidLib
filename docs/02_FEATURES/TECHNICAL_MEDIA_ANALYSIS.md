@@ -28,11 +28,21 @@ creating or associating a catalog work.
 
 ## FFprobe resolution
 
-- Production uses only the bundled executable at `Tools/ffprobe/<platform>/ffprobe`.
-- Development and tests may set `MYVIDLIB_FFPROBE_PATH` to an explicit executable.
+- The executable path can be selected and tested in the Technical Media Analysis
+  window. The configured path is stored in
+  `%LOCALAPPDATA%\MyVidLib\ffprobe-path.txt`; no FFprobe binary is copied or
+  downloaded by the application.
+- Resolution order is: the persisted explicit path, an existing bundled executable
+  at `Tools/ffprobe/<platform>/ffprobe`, then `MYVIDLIB_FFPROBE_PATH` in Development
+  or Test only.
 - The executable is never resolved from `PATH` automatically.
 - The expected Windows x64 artifact is `Tools/ffprobe/win-x64/ffprobe.exe`.
 - The Linux ARM64 layout is reserved at `Tools/ffprobe/linux-arm64/ffprobe`.
+- Availability diagnostics distinguish missing configuration, a missing file,
+  launch failure, invalid version output, incompatible architecture, and success.
+- Saving or checking the executable never starts media analyses. Users explicitly
+  start eligible analyses or reanalyze a selected file. Existing failed attempts and
+  successful analysis snapshots are preserved.
 
 No FFprobe binary is bundled until provenance, licensing, redistribution obligations,
 and notices are verified. The environment variable and bundled layout prepare packaging

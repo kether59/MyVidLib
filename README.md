@@ -8,10 +8,17 @@ MyVidLib centralise et organise une bibliothèque personnelle de films, séries 
 
 | Jalon | Description | Statut |
 |-------|-------------|--------|
-| **M0** | Initialisation technique | En cours de validation |
-| M1–M8 | Fonctionnalités métier | Non commencés |
+| M0 | Initialisation technique | Terminé |
+| M1.1 | Modèle de données | Terminé |
+| M1.2 | Gestion des dossiers sources | Terminé |
+| M1.3 | Scan récursif des médias | Terminé |
+| M1.4 | Identification locale et revue des propositions | En attente de validation du propriétaire |
+| **M1.5** | Analyse technique des médias | Implémentation en revue; distribution FFprobe et validations de bout en bout en attente |
+| M1.6–M8 | Fonctionnalités métier suivantes | Non commencées |
 
-**M0** fournit uniquement le socle technique : solution multi-projets, architecture en couches, DI, Serilog, MVVM minimal, tests xUnit et compilation.
+Le jalon courant est **M1.5**. MyVidLib gère les sources locales, scanne les médias, propose une identification à valider explicitement et implémente l’analyse technique des médias. M1.4 reste en attente de validation du propriétaire; M1.5 ne doit pas être considéré comme validé avant la revue et la levée de ses prérequis de distribution.
+
+L’analyse FFprobe est implémentée avec persistance transactionnelle, annulation et concurrence bornée. Aucun binaire FFprobe n’est actuellement intégré : aucune distribution précise n’a été sélectionnée et vérifiée juridiquement. Les analyses réelles MP4/MKV ne sont donc pas encore validées.
 
 ## Prérequis
 
@@ -20,7 +27,7 @@ MyVidLib centralise et organise une bibliothèque personnelle de films, séries 
 - Visual Studio Code (recommandé) ou Visual Studio 2022/2026
 - Git
 
-> L’interface WPF nécessite Windows. La compilation des projets non-WPF est possible sous Linux, mais l’application et les tests WPF ne s’exécutent que sous Windows.
+> L’application WPF nécessite Windows. Les projets et suites de tests non-WPF peuvent être compilés et exécutés sous Linux.
 
 ## Architecture
 
@@ -30,10 +37,10 @@ MyVidLib/
 ├── Directory.Build.props          # Propriétés communes (NRT, ImplicitUsings, C# 14)
 ├── Directory.Packages.props       # Versions NuGet centralisées
 ├── src/
-│   ├── MyVidLib.Domain/           # Entités, objets valeur, règles métier (aucune dépendance technique)
-│   ├── MyVidLib.Application/      # Cas d’utilisation, DTO, ports
-│   ├── MyVidLib.Infrastructure/   # Persistance, fichiers, services externes, logging
-│   └── MyVidLib.Wpf/              # Interface WPF + composition root (DI, Serilog)
+│   ├── MyVidLib.Domain/           # Entités et règles métier
+│   ├── MyVidLib.Application/      # Cas d’utilisation, DTO et interfaces
+│   ├── MyVidLib.Infrastructure/   # EF Core/SQLite, fichiers et FFprobe
+│   └── MyVidLib.Wpf/              # Présentation WPF et composition root
 └── tests/
     ├── MyVidLib.Domain.Tests/
     ├── MyVidLib.Application.Tests/
@@ -99,20 +106,30 @@ Au démarrage, l’application :
 
 1. Configure Serilog (console + fichiers journaliers dans `%LOCALAPPDATA%\MyVidLib\Logs`)
 2. Démarre le Host .NET avec injection de dépendances
-3. Affiche une fenêtre minimale prouvant le fonctionnement du MVVM
+3. Applique les migrations EF Core à `%LOCALAPPDATA%\MyVidLib\myvidlib.db` et récupère les tentatives d’analyse interrompues
+4. Affiche la fenêtre principale
 
-## Packages NuGet (M0)
+> Le démarrage applique automatiquement les migrations à la base locale. Sauvegardez cette base avant toute mise à jour de l’application.
+
+## Capacités actuelles
+
+- Gestion des dossiers sources et de leur disponibilité.
+- Scan récursif manuel avec progression, annulation et historique.
+- Propositions d’identification locale soumises à une résolution explicite.
+- Analyse technique FFprobe : conteneur, durée, flux vidéo/audio/sous-titres, dispositions et métadonnées HDR disponibles.
+- Réanalyse contrôlée, conservation du dernier résultat réussi en cas d’échec et affichage des pistes dans une fenêtre dédiée.
+
+L’analyse technique nécessite un exécutable FFprobe. En développement/test, `MYVIDLIB_FFPROBE_PATH` permet de désigner explicitement un exécutable. En production, seule la disposition intégrée prévue est recherchée; aucun exécutable n’est fourni pour l’instant.
+
+## Dépendances principales
 
 | Package | Usage |
 |---------|--------|
-| CommunityToolkit.Mvvm | MVVM (ObservableObject, RelayCommand, source generators) |
-| Microsoft.Extensions.DependencyInjection | Conteneur DI |
-| Microsoft.Extensions.Hosting | Host générique |
-| Microsoft.Extensions.Logging | Abstractions de journalisation |
+| CommunityToolkit.Mvvm | MVVM et commandes |
+| Microsoft.Extensions.Hosting / DependencyInjection | Hébergement et composition des services |
+| Entity Framework Core + SQLite | Persistance locale et migrations |
 | Serilog + Sinks (Console, File) | Journalisation structurée |
-| xUnit + Microsoft.NET.Test.Sdk | Tests unitaires |
-
-Aucune dépendance EF Core, FFprobe, LibVLC ou fournisseur externe n’est introduite en M0.
+| xUnit + Microsoft.NET.Test.Sdk | Tests unitaires et d’intégration SQLite |
 
 ## Documents de référence
 
@@ -128,8 +145,8 @@ Le modèle de données est **validé** : il ne doit pas être modifié ni tradui
 
 ## Prochaines étapes
 
-Après validation de M0, le jalon suivant (M1) introduira le modèle de persistance et le scanner de fichiers, conformément à la feuille de route.
+Terminer la revue de M1.5, valider M1.4 avec le propriétaire et choisir/auditer une distribution FFprobe avant tout empaquetage. Les analyses réelles MP4/MKV et le lancement runtime WPF restent à vérifier.
 
 ---
 
-*MyVidLib — M0 Technical Initialization*
+*MyVidLib — M1.5 Technical Media Analysis (under review)*
